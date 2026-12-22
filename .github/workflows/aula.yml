@@ -24,4 +24,4 @@ jobs:
           export ZONOS3_FFMPEG="$(python -c 'import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())')" PYTHONUTF8=1
           python -u bancada/voz/aula.py voz/zonos3-server.exe mod/gguf voz/alinhamento dados
           "$ZONOS3_FFMPEG" -v error -i aula.wav -c:a libopus -b:a 128k aula.opus
-          mkdir s && cp aula.opus aula.json s/ && cd s && git init -q -b aula && git add -A && git -c user.name=Claude -c user.email=noreply@anthropic.com commit -qm "Narração de teste" && git push -q -f "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" aula
+          mkdir s && cp aula.opus aula.json s/ && cd s && git init -q -b aula && git add -A && git -c user.name=Claude -c user.email=noreply@anthropic.com commit -qm "Narração de teste" && git push -q -f "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" HEAD:ensaio
