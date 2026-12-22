@@ -11,7 +11,7 @@
       {@const x = tarefa(a.id)}
       <li class:atual={E.atual === a.id}>
         <button class="item" onclick={() => seleciona(a.id)} title={a.caminho} aria-current={E.atual === a.id}>
-          <span class="n">{a.nome}</span>
+          <span class="n" dir="auto">{a.nome}</span>
           <span class="s pequeno num" class:erro={a.estado === 'erro'}>
             {#if a.estado === 'erro'}{a.erro === 'cancelado' ? t('cancelado') : t('falhou')}
             {:else if x && a.estado !== 'pronto'}{x.estado === 'fila' ? t('na_fila') : `${Math.round(x.prog * 100)}%`}

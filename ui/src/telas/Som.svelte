@@ -41,7 +41,7 @@
     <div class="estilos tres" role="group" aria-label={t('voz_estudio')}>
       {#each [[-1, 'voz_auto'], [0, 'so_limpa'], [1, 'estudio']] as [v, k]}<button aria-pressed={a.estudio === v} title={t(k + '_dica')} onclick={() => { a.estudio = v; ajusta(); }}>{t(k)}</button>{/each}
     </div></div>
-  <p class="pequeno fraco dica2">{a.estudio < 0 ? t('voz_auto_agora', { v: t(E.p.diag.regenerado > 0.5 ? 'estudio' : 'so_limpa').toLowerCase() }) : t(a.estudio ? 'estudio_dica' : 'so_limpa_dica')}</p>
+  <p class="pequeno fraco dica2">{a.estudio < 0 ? t('voz_auto_agora', { v: t(E.p.diag.regenerado > 0.5 ? 'estudio' : 'so_limpa') }) : t(a.estudio ? 'estudio_dica' : 'so_limpa_dica')}</p>
   <Fader rotulo={t('volume_voz')} bind:v={a.voz} min={-12} max={12} passo={0.5} mostra={db} muda={ajusta} />
 
   <h3>{t('o_que_volta')}</h3>

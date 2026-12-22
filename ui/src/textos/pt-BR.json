@@ -81,7 +81,7 @@
 "voz_estudio": "Voz",
 "voz_auto": "Automática",
 "voz_auto_dica": "O programa escolhe conforme a gravação.",
-"voz_auto_agora": "Para esta gravação, a melhor é a voz: {v}.",
+"voz_auto_agora": "Para esta gravação, o programa escolheu: {v}.",
 "so_limpa": "Só limpa",
 "so_limpa_dica": "A sua voz como foi gravada, sem o ruído. Pode sobrar um pouco da sala.",
 "estudio": "De estúdio",
