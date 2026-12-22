@@ -23,6 +23,7 @@ pub fn transcreve(exe: &Path, modelo: &Path, voz48: &[f32], idioma: &str, dir: &
             c.arg("-ng");
         }
         let mut p = c.stdout(Stdio::null()).stderr(Stdio::piped()).spawn().context("motor_ausente: whisper-cli")?;
+        crate::midia::prende(&p);
         for li in BufReader::new(p.stderr.take().unwrap()).lines().map_while(|l| l.ok()) {
             if cancela.load(Relaxed) {
                 let _ = p.kill();

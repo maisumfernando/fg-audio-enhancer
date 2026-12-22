@@ -1,0 +1,28 @@
+# Refaz o catálogo a partir da versão de componentes e das páginas oficiais dos modelos.
+name: Catálogo
+on:
+  workflow_dispatch:
+  push: { branches: [main], paths: ["ferramentas/catalogo.py", ".github/workflows/catalogo.yml"] }
+permissions: { contents: write }
+concurrency: { group: catalogo, cancel-in-progress: true }
+jobs:
+  gera:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          pip install -q huggingface_hub
+          gh release download componentes-1 -p SHA256SUMS.txt -O /tmp/s.txt
+          gh release view componentes-1 --json assets > /tmp/a.json
+          python - <<'F'
+          import json
+          h = {l.split()[1].lstrip('*'): l.split()[0] for l in open('/tmp/s.txt') if l.strip()}
+          a = json.load(open('/tmp/a.json'))['assets']
+          json.dump({x['name']: dict(sha256=h[x['name']], bytes=x['size']) for x in a if x['name'] in h}, open('/tmp/c.json', 'w'))
+          F
+          python ferramentas/catalogo.py /tmp/c.json modelos/catalogo.json && cat modelos/catalogo.json
+          git config user.name "Claude"; git config user.email "noreply@anthropic.com"
+          git add modelos/catalogo.json; git diff --cached --quiet || { git commit -qm "Catálogo de modelos"; git pull -q --rebase origin main; git push -q; }

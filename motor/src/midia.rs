@@ -42,6 +42,24 @@ pub fn comando<S: AsRef<OsStr>>(prog: S) -> Command {
     c
 }
 
+/// Prende um auxiliar à vida deste programa: se ele fechar de repente, o auxiliar fecha junto e devolve a memória.
+pub fn prende(_p: &Child) {
+    #[cfg(windows)]
+    unsafe {
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::System::JobObjects::*;
+        // o identificador fica aberto de propósito até o fim do programa
+        static J: once_cell::sync::Lazy<usize> = once_cell::sync::Lazy::new(|| unsafe {
+            let j = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+            let mut i: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+            i.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            SetInformationJobObject(j, JobObjectExtendedLimitInformation, &i as *const _ as *const _, std::mem::size_of_val(&i) as u32);
+            j as usize
+        });
+        AssignProcessToJobObject(*J as _, _p.as_raw_handle() as _);
+    }
+}
+
 /// Roda e devolve a saída padrão; em erro, a primeira linha útil do stderr.
 pub fn roda(c: &mut Command) -> Result<Vec<u8>> {
     let o = c.output().with_context(|| format!("ferramenta não encontrada: {:?}", c.get_program()))?;

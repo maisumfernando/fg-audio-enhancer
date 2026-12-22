@@ -391,7 +391,6 @@ fn mostra_janela(h: AppHandle) {
 }
 
 fn main() {
-    sistema::filhos_morrem_junto();
     let b = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|h, args, _| {
             // abrir outro arquivo pelo Windows usa a janela que já está aberta

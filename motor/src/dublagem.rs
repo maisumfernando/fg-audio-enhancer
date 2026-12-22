@@ -178,14 +178,14 @@ pub fn sobe_tradutor(exe: &Path, modelo: &Path, dir: &Path, placa: bool, cancela
     abre(false)
 }
 
-fn conversa(s: &Servidor, sis: &str, usr: &str, esquema: Value, max: u32, temp: f32) -> Result<Value> {
+fn conversa(s: &Servidor, sis: &str, usr: &str, esquema: Value, max: u32, temp: f32, cancela: &AtomicBool) -> Result<Value> {
     let c = json!({
         "messages": [{"role": "system", "content": sis}, {"role": "user", "content": usr}],
         "temperature": temp, "top_p": 0.95, "max_tokens": max, "cache_prompt": true,
         "chat_template_kwargs": {"enable_thinking": false},
         "response_format": {"type": "json_schema", "json_schema": {"name": "r", "schema": esquema}}
     });
-    let r: Value = serde_json::from_slice(&s.pede("/v1/chat/completions", &c, 1500)?)?;
+    let r: Value = serde_json::from_slice(&s.pede("/v1/chat/completions", &c, 1500, cancela)?)?;
     let t = r["choices"][0]["message"]["content"].as_str().context("tradutor_sem_resposta")?;
     serde_json::from_str(t).context("tradutor_resposta_invalida")
 }
@@ -223,7 +223,7 @@ Return JSON with one translation per id, in the same order, and nothing else.",
             let esq = json!({"type": "object", "properties": {"lines": {"type": "array", "minItems": falta.len(), "maxItems": falta.len(), "items": {"type": "object", "properties": {"id": {"type": "integer"}, "text": {"type": "string"}}, "required": ["id", "text"], "additionalProperties": false}}}, "required": ["lines"], "additionalProperties": false});
             let mut ok = false;
             for t in [0.2f32, 0.5, 0.8] {
-                let r = match conversa(s, &sis, &q.to_string(), esq.clone(), 3500, t) {
+                let r = match conversa(s, &sis, &q.to_string(), esq.clone(), 3500, t, cancela) {
                     Ok(r) => r,
                     Err(e) if e.to_string().starts_with("tradutor") => continue,
                     Err(e) => return Err(e),
@@ -251,7 +251,7 @@ Return JSON with one translation per id, in the same order, and nothing else.",
                     let q = json!({"source": d.linhas[k].orig, "translation": d.linhas[k].txt, "max": max});
                     let esq = json!({"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"], "additionalProperties": false});
                     let sis = format!("Rewrite this dubbing line in {} so that a narrator can say it within `max` characters. Keep every fact and sound natural when spoken. Return JSON.", id.estilo);
-                    if let Ok(r) = conversa(s, &sis, &q.to_string(), esq, 500, 0.3) {
+                    if let Ok(r) = conversa(s, &sis, &q.to_string(), esq, 500, 0.3, cancela) {
                         let t = arruma(r["text"].as_str().unwrap_or(""));
                         let m = t.chars().count();
                         if m < l && m * 5 > max * 2 {
@@ -285,7 +285,7 @@ pub fn revisa_erros(s: &Servidor, fr: &[String], cancela: &AtomicBool) -> Result
         let ls: Vec<Value> = (i..j).map(|k| json!({"id": k + 1, "text": fr[k]})).collect();
         let sis = "You are the editor of a raw talking-head recording. The speaker sometimes flubs a line and says it again. List the ids of lines that must be cut: abandoned takes that are repeated right after in a better form, sentences left unfinished, and asides to himself about the recording (for example 'let me start over'). When two takes say the same thing, cut the earlier one and keep the last. Never cut content that appears only once. When in doubt, keep it. Return JSON.";
         let esq = json!({"type": "object", "properties": {"cut": {"type": "array", "items": {"type": "integer"}}}, "required": ["cut"], "additionalProperties": false});
-        let r = conversa(s, sis, &json!({"lines": ls}).to_string(), esq, 800, 0.1)?;
+        let r = conversa(s, sis, &json!({"lines": ls}).to_string(), esq, 800, 0.1, cancela)?;
         fora.extend(r["cut"].as_array().into_iter().flatten().filter_map(|x| x.as_u64()).map(|x| x as usize).filter(|x| *x > i && *x <= j).map(|x| x - 1));
         i = if j == fr.len() { j } else { j - 6 };
     }
@@ -378,13 +378,13 @@ fn b64(b: &[u8]) -> String {
 }
 
 /// Registra o timbre no servidor uma vez e devolve o código dele.
-pub fn registra_voz(s: &Servidor, amostra: &[u8]) -> Result<Value> {
-    let r = s.pede("/v2/speakers", &json!({"speaker_audio_base64": b64(amostra), "speaker_audio_name": "voz.wav", "label": "voz"}), 300)?;
+pub fn registra_voz(s: &Servidor, amostra: &[u8], cancela: &AtomicBool) -> Result<Value> {
+    let r = s.pede("/v2/speakers", &json!({"speaker_audio_base64": b64(amostra), "speaker_audio_name": "voz.wav", "label": "voz"}), 300, cancela)?;
     let j: Value = serde_json::from_slice(&r)?;
     Ok(json!({ "speaker_embedding_id": j["id"].as_str().context("voz_nao_registrada")? }))
 }
 
-fn sintetiza(s: &Servidor, voz: &Value, id: &Idioma, txt: &str, ritmo: Option<f32>, semente: u32) -> Result<Vec<f32>> {
+fn sintetiza(s: &Servidor, voz: &Value, id: &Idioma, txt: &str, ritmo: Option<f32>, semente: u32, cancela: &AtomicBool) -> Result<Vec<f32>> {
     let mut c = json!({"text": txt, "language": id.voz, "stream": false, "seed": semente, "speaker_mode": "embedding", "laci": id.laci()});
     for (k, v) in voz.as_object().unwrap() {
         c[k] = v.clone();
@@ -393,7 +393,7 @@ fn sintetiza(s: &Servidor, voz: &Value, id: &Idioma, txt: &str, ritmo: Option<f3
         c["condition_values"] = json!({ "speaking_rate": r });
     }
     // sem "format", vem f32 puro em 44,1 kHz
-    let b = s.pede("/v2/generate", &c, 240)?;
+    let b = s.pede("/v2/generate", &c, 600, cancela)?;
     let x: Vec<f32> = b.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).map(|v| if v.is_finite() { v } else { 0.0 }).collect();
     Ok(reamostra(&x, 44100, 48000))
 }
@@ -500,7 +500,7 @@ pub fn fala(s: &Servidor, voz: &Value, d: &mut Dublagem, dir: &Path, confere: Op
         let mut r = (bytes / fala).clamp(nat * 0.86, nat * 1.22).clamp(6.6, 29.0);
         let mut melhor: Option<(f32, Vec<f32>)> = None;
         for t in 0..4u32 {
-            let x = sintetiza(s, voz, id, &l.txt, Some(r), 11 + i as u32 * 7 + t * 101)?;
+            let x = sintetiza(s, voz, id, &l.txt, Some(r), 11 + i as u32 * 7 + t * 101, cancela)?;
             let y = apara(&x).to_vec();
             let dur = y.len() as f32 / 48000.0;
             // nota: passar do tempo custa caro, sobrar custa pouco, fala trocada custa muito

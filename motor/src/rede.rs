@@ -34,6 +34,13 @@ fn biblioteca() -> PathBuf {
 fn ambiente() -> Result<&'static Environment> {
     AMB.get_or_try_init(|| {
         let b = biblioteca();
+        #[cfg(windows)]
+        if let Some(d) = b.parent().filter(|d| d.is_absolute()) {
+            // as bibliotecas do Visual C++ ficam junto da do ONNX Runtime, e não dependem do que há no Windows
+            use std::os::windows::ffi::OsStrExt;
+            let w: Vec<u16> = d.as_os_str().encode_wide().chain([0]).collect();
+            unsafe { windows_sys::Win32::System::LibraryLoader::SetDllDirectoryW(w.as_ptr()) };
+        }
         ort::init_from(&b).map_err(|e| anyhow!("onnxruntime ({}): {e}", b.display()))?.with_name("fg").with_telemetry(false).build().map_err(|e| anyhow!("onnxruntime: {e}"))
     })
 }

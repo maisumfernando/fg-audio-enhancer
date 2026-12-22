@@ -1,0 +1,84 @@
+# Compila o programa, monta o instalador e testa a janela de verdade num Windows limpo.
+name: Programa
+on:
+  workflow_dispatch:
+    inputs: { testes: { description: "o que testar", default: "som cortes exporta dub modelos" } }
+  push: { branches: [main], paths: ["app/**", "motor/**", "ui/**", "modelos/**", "Cargo.*", "testes/**", ".github/workflows/programa.yml", "LICENCAS-DE-TERCEIROS.md"] }
+permissions: { contents: write, actions: read }
+concurrency: { group: programa, cancel-in-progress: true }
+env: { ORT: "1.32.0" }
+jobs:
+  compila:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: ui/package-lock.json }
+      - run: npm ci --prefix ui && npm run build --prefix ui
+      - id: f
+        uses: actions/cache@v4
+        with: { path: app/ferramentas, key: "ferramentas-${{ env.ORT }}-2" }
+      - uses: ilammy/msvc-dev-cmd@v1
+        with: { arch: x64 }
+      - if: steps.f.outputs.cache-hit != 'true'
+        name: FFmpeg, ONNX Runtime e bibliotecas do Visual C++
+        shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          d=app/ferramentas; mkdir -p $d /tmp/f
+          # compilação mensal, que o projeto guarda por anos
+          gh api "repos/BtbN/FFmpeg-Builds/releases?per_page=100" --paginate --jq '.[] | .tag_name as $t | .assets[] | select(.name | test("^ffmpeg-n8[.0-9]*-[0-9]+-g[0-9a-f]+-win64-gpl-shared-8[.0-9]*[.]zip$|^ffmpeg-n8[.0-9]*-win64-gpl-shared-8[.0-9]*[.]zip$")) | [$t, .name, .digest, .browser_download_url] | @tsv' > /tmp/l.txt || true
+          sort -r /tmp/l.txt | head -8; grep -E "^autobuild-[0-9]{4}-[0-9]{2}-(30|31|28|29)" /tmp/l.txt | sort -r | head -1 > /tmp/u.txt; [ -s /tmp/u.txt ] || grep autobuild /tmp/l.txt | sort -r | head -1 > /tmp/u.txt
+          IFS=$'\t' read -r tag nome dig url < /tmp/u.txt; echo "FFmpeg: $tag $nome $dig"
+          curl -sSfL -o /tmp/ff.zip "$url"; s=$(sha256sum /tmp/ff.zip | cut -d' ' -f1); [ "$dig" = "sha256:$s" ]
+          7z x -o/tmp/f /tmp/ff.zip > /dev/null; b=$(dirname "$(find /tmp/f -name ffmpeg.exe)"); cp "$b"/*.dll "$b"/ffmpeg.exe "$b"/ffprobe.exe $d/; cp "$b"/../LICENSE.txt $d/FFmpeg-LICENSE.txt
+          curl -sSfL -o /tmp/o.zip https://github.com/microsoft/onnxruntime/releases/download/v$ORT/onnxruntime-win-x64-$ORT.zip; 7z x -o/tmp/o /tmp/o.zip > /dev/null
+          cp "$(find /tmp/o -name onnxruntime.dll)" $d/; cp "$(find /tmp/o -name LICENSE | head -1)" $d/ONNXRuntime-LICENSE.txt; cp "$(find /tmp/o -name ThirdPartyNotices.txt | head -1)" $d/ONNXRuntime-AVISOS.txt
+          c="$(cygpath "$VCToolsRedistDir")/x64"; for x in msvcp140 msvcp140_1 vcruntime140 vcruntime140_1; do cp "$c"/Microsoft.VC*.CRT/$x.dll $d/; done
+          printf 'FFmpeg: %s\n%s\nsha256 %s\nCodigo-fonte: https://github.com/FFmpeg/FFmpeg e https://github.com/BtbN/FFmpeg-Builds/tree/%s\n\nONNX Runtime %s: https://github.com/microsoft/onnxruntime\n' "$nome" "$url" "$s" "$tag" "$ORT" > $d/VERSOES.txt
+      - shell: bash
+        run: cat app/ferramentas/VERSOES.txt; ls -la app/ferramentas; ./app/ferramentas/ffmpeg.exe -hide_banner -encoders 2>/dev/null | grep -E "libx264 |libx265 |libmp3lame|libopus|libvorbis|flac|aac "
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { shared-key: programa }
+      - run: cargo test -p fg-motor --release
+      - run: npx --yes @tauri-apps/cli@2 build
+        working-directory: app
+      - shell: bash
+        run: |
+          mkdir s; cp target/release/bundle/nsis/*.exe s/; cp target/release/fg-audio-cli.exe s/ 2>/dev/null || true; cd s; for f in *setup.exe; do mv "$f" FG-Estudio-de-Audio-1.0.0-instalador.exe; done; sha256sum *; ls -la
+      - uses: actions/upload-artifact@v4
+        with: { name: instalador, path: s/FG-Estudio-de-Audio-1.0.0-instalador.exe, compression-level: 0 }
+
+  testa:
+    needs: compila
+    runs-on: windows-latest
+    timeout-minutes: 110
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: instalador, path: inst }
+      - uses: actions/download-artifact@v4
+        with: { name: dados, path: dados, run-id: 51074549890, github-token: "${{ github.token }}" }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q playwright pillow numpy
+      - name: Instala como uma pessoa instalaria
+        shell: pwsh
+        run: |
+          Start-Process -Wait -FilePath (Get-ChildItem inst\*.exe).FullName -ArgumentList '/S'
+          $p = "$env:LOCALAPPDATA\FG Estudio de Audio"; Get-ChildItem $p -Recurse | Select-Object Length,FullName | Format-Table -AutoSize | Out-String -Width 200
+          echo "PROG=$p" >> $env:GITHUB_ENV
+      - name: Testa a janela
+        shell: bash
+        run: python -u testes/janela.py "$PROG" dados telas ${{ github.event.inputs.testes || 'som cortes exporta dub modelos' }}
+      - if: always()
+        name: Guarda as telas para conferência
+        shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          [ -d telas ] || exit 0
+          mkdir /tmp/t && cp -r telas/* /tmp/t/ && cd /tmp/t && find . -size +8M -delete
+          git init -q -b telas && git config user.name Claude && git config user.email noreply@anthropic.com && git add -A && git commit -qm "Telas do teste ${{ github.run_id }}"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}" telas
