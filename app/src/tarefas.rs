@@ -267,7 +267,7 @@ fn transcreve(ap: &App, p: &Projeto, idioma: &str, cancela: &AtomicBool, av: &mu
         let exe = executavel(ap, "motor-whisper", "whisper-cli")?;
         whisper::transcreve(&exe, &arquivo(ap, &m, ".bin")?, v, idioma, &p.dir, ap.cfg.lock().usar_placa, cancela, |x| av.diz("transcrevendo", x))?
     } else {
-        Transcritor::abre(&ap.central.pasta(&m), Disp::Cpu, 0)?.tudo(&fontes, cancela, |x| av.diz("transcrevendo", x))?
+        Transcritor::abre(&ap.central.pasta(&m), Disp::Cpu, 0)?.tudo(&fontes, idioma, cancela, |x| av.diz("transcrevendo", x))?
     };
     if pal.is_empty() {
         bail!("sem_fala");

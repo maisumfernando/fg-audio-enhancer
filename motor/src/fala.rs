@@ -175,53 +175,69 @@ impl Transcritor {
     /// `fontes` são versões do mesmo som. A primeira é a voz limpa, que diz onde há fala e marca os
     /// tempos. O modelo às vezes pula uma frase inteira quando o trecho é longo ou o som é difícil;
     /// por isso, onde há voz sem palavra, ele ouve de novo, só aquele pedaço e nas outras versões.
-    pub fn tudo(&self, fontes: &[&[f32]], cancela: &AtomicBool, mut prog: impl FnMut(f32)) -> Result<Vec<Palavra>> {
+    /// `idioma`: vazio ou "auto" para descobrir. O modelo não aceita que se diga o idioma, e num trecho ruim
+    /// escreve em outro; entre as versões, ganha a que está no idioma do resto do arquivo.
+    pub fn tudo(&self, fontes: &[&[f32]], idioma: &str, cancela: &AtomicBool, mut prog: impl FnMut(f32)) -> Result<Vec<Palavra>> {
         let voz = fontes[0];
         let fala = Falado::novo(voz);
-        let ouve = |f: &[f32], a: usize, b: usize| -> Result<Vec<Palavra>> {
-            if cancela.load(Ordering::Relaxed) {
-                anyhow::bail!("cancelado");
-            }
-            self.trecho(&reamostra(&f[a.min(f.len())..b.min(f.len())], 48000, 16000), a as f64 / 48000.0)
-        };
-        let mut v: Vec<Palavra> = vec![];
-        let tot = voz.len().max(1) as f32;
-        for (a, b) in divide(voz, PEDACO) {
-            let (ta, tb) = (a as f64 / 48000.0, b as f64 / 48000.0);
-            let mut melhor = (f32::MIN, vec![]);
-            for f in fontes {
-                let r = ouve(f, a, b)?;
-                let n = fala.nota(&r, ta, tb);
-                if n > melhor.0 {
-                    melhor = (n, r);
-                }
-            }
-            let mut r = melhor.1;
-            for _ in 0..2 {
-                let vaos = fala.vaos(&r, ta, tb);
-                if vaos.is_empty() {
-                    break;
-                }
-                let mut mudou = false;
-                for (x, y) in vaos {
-                    // um vão comprido vai em partes, para o modelo não pular de novo
-                    let (p, q) = (((x - 0.25).max(ta) * 48000.0) as usize, ((y + 0.25).min(tb) * 48000.0) as usize);
-                    let partes: Vec<(usize, usize)> = if y - x > 9.0 { divide(&voz[p..q.min(voz.len())], 8.0).into_iter().map(|(i, j)| (p + i, p + j)).collect() } else { vec![(p, q)] };
-                    for (p, q) in partes {
-                        let mut m = (0.0, vec![]);
-                        for f in fontes {
-                            let mut w = ouve(f, p, q)?;
-                            w.retain(|w| { let c = (w.ini + w.fim) / 2.0; c > x - 0.05 && c < y + 0.05 });
-                            let n = fala.nota(&w, p as f64 / 48000.0, q as f64 / 48000.0);
-                            if n > m.0 {
-                                m = (n, w);
-                            }
-                        }
-                        if !m.1.is_empty() {
-                            mudou = true;
-                            r.extend(m.1);
-                        }
+        let ouve = |a: usize, b: usize| -> Result<Vec<Vec<Palavra>>> {
+            fontes
+                .iter()
+                .map(|f| {
+                    if cancela.load(Ordering::Relaxed) {
+                        anyhow::bail!("cancelado");
                     }
+                    self.trecho(&reamostra(&f[a.min(f.len())..b.min(f.len())], 48000, 16000), a as f64 / 48000.0)
+                })
+                .collect()
+        };
+        let pedacos = divide(voz, PEDACO);
+        let tot = voz.len().max(1) as f32;
+        let mut todos = vec![];
+        for &(a, b) in &pedacos {
+            todos.push(ouve(a, b)?);
+            prog(b as f32 / tot * 0.85);
+        }
+        let s = |t: usize| t as f64 / 48000.0;
+        let lingua = if idioma.is_empty() || idioma == "auto" {
+            // o que cada pedaço tem de melhor, sem ainda saber o idioma
+            let v: Vec<Palavra> = pedacos.iter().zip(&todos).filter_map(|(&(a, b), c)| c.iter().max_by(|x, y| fala.nota(x, s(a), s(b)).total_cmp(&fala.nota(y, s(a), s(b))))).flatten().cloned().collect();
+            adivinha_idioma(&v)
+        } else {
+            idioma.get(..2).unwrap_or("pt").to_string()
+        };
+        let nota = |v: &[Palavra], a: f64, b: f64| fala.nota(v, a, b) * parecenca(v, &lingua);
+        let escolhe = |c: Vec<Vec<Palavra>>, a: f64, b: f64| c.into_iter().map(|v| (nota(&v, a, b), v)).fold((0.0f32, vec![]), |m, x| if x.0 > m.0 { x } else { m });
+        let mut v: Vec<Palavra> = vec![];
+        for (&(a, b), c) in pedacos.iter().zip(todos) {
+            let (ta, tb) = (s(a), s(b));
+            let mut r = escolhe(c, ta, tb).1;
+            // pedaço inteiro no idioma errado: ouve de novo em partes menores
+            if parecenca(&r, &lingua) < 0.7 && tb - ta > 9.0 {
+                let mut o = vec![];
+                for (i, j) in divide(&voz[a..b], 9.0) {
+                    o.extend(escolhe(ouve(a + i, a + j)?, s(a + i), s(a + j)).1);
+                }
+                if nota(&o, ta, tb) > nota(&r, ta, tb) {
+                    r = o;
+                }
+            }
+            for _ in 0..2 {
+                let mut mudou = false;
+                for (x, y) in fala.vaos(&r, ta, tb) {
+                    // um vão comprido vai em partes, para o modelo não pular de novo
+                    let (p, q) = (((x - 0.25).max(ta) * 48000.0) as usize, (((y + 0.25).min(tb) * 48000.0) as usize).min(voz.len()));
+                    let partes: Vec<(usize, usize)> = if y - x > 9.0 { divide(&voz[p..q], 8.0).into_iter().map(|(i, j)| (p + i, p + j)).collect() } else { vec![(p, q)] };
+                    for (p, q) in partes {
+                        let mut c = ouve(p, q)?;
+                        c.iter_mut().for_each(|w| w.retain(|w| { let c = (w.ini + w.fim) / 2.0; c > x - 0.05 && c < y + 0.05 }));
+                        let m = escolhe(c, s(p), s(q)).1;
+                        mudou |= !m.is_empty();
+                        r.extend(m);
+                    }
+                }
+                if !mudou {
+                    break;
                 }
                 r.sort_by(|a, b| a.ini.total_cmp(&b.ini));
                 for i in 1..r.len() {
@@ -229,12 +245,9 @@ impl Transcritor {
                         r[i - 1].fim = r[i].ini.max(r[i - 1].ini + 0.02);
                     }
                 }
-                if !mudou {
-                    break;
-                }
             }
             v.extend(r);
-            prog(b as f32 / tot);
+            prog(0.85 + b as f32 / tot * 0.15);
         }
         ajusta_bordas(&mut v, voz);
         Ok(v)
@@ -422,12 +435,22 @@ pub fn vtt(f: &[Frase]) -> String {
 }
 /// Idioma provável pelo texto (palavras mais comuns e alfabeto).
 pub fn adivinha_idioma(v: &[Palavra]) -> String {
+    let p = pontos_idioma(v);
+    if p[0].0 > 0.0 { p[0].1.into() } else { "pt".into() }
+}
+/// De 0,4 (parece outro idioma) a 1 (parece este mesmo, ou não dá para dizer).
+fn parecenca(v: &[Palavra], idioma: &str) -> f32 {
+    let p = pontos_idioma(v);
+    let Some(meu) = p.iter().find(|x| x.1 == idioma) else { return 1.0 };
+    if v.len() < 4 || p[0].0 <= 0.0 { 1.0 } else { 0.4 + 0.6 * (meu.0 + 0.3) / (p[0].0 + 0.3) }
+}
+fn pontos_idioma(v: &[Palavra]) -> Vec<(f32, &'static str)> {
     let t: Vec<String> = v.iter().take(1500).map(|p| p.txt.to_lowercase().replace('’', "'").trim_matches(|c: char| !c.is_alphabetic()).to_string()).collect();
     let todo: String = t.concat();
     let conta = |f: &dyn Fn(char) -> bool| todo.chars().filter(|c| f(*c)).count() * 3 > todo.chars().count();
     for (l, f) in [("ja", (|c| ('\u{3040}'..='\u{30ff}').contains(&c)) as fn(char) -> bool), ("ko", |c| ('\u{ac00}'..='\u{d7af}').contains(&c)), ("zh", |c| ('\u{4e00}'..='\u{9fff}').contains(&c)), ("hi", |c| ('\u{0900}'..='\u{097f}').contains(&c)), ("ar", |c| ('\u{0600}'..='\u{06ff}').contains(&c)), ("ru", |c| ('\u{0400}'..='\u{04ff}').contains(&c)), ("el", |c| ('\u{0370}'..='\u{03ff}').contains(&c)), ("th", |c| ('\u{0e00}'..='\u{0e7f}').contains(&c))] {
         if conta(&f) {
-            return l.into();
+            return vec![(1000.0, l)];
         }
     }
     // as palavras mais comuns de cada idioma; as que existem em vários contam para todos, e as próprias desempatam
@@ -448,7 +471,7 @@ pub fn adivinha_idioma(v: &[Palavra]) -> String {
         ("hu", "a az és hogy nem is egy ez meg de csak már volt van azt mint el még ha ki vagy lesz ami én"),
         ("hr", "i u je se na da za su od s kao ne o iz do koji što ali bi to biti koje nije ili samo ako bio"),
     ];
-    let mut pontos: Vec<(f32, &str)> = L
+    let mut pontos: Vec<(f32, &'static str)> = L
         .iter()
         .map(|(c, p)| {
             let v: std::collections::HashMap<&str, usize> = p.split(' ').enumerate().map(|(i, w)| (w, i)).collect();
@@ -458,7 +481,7 @@ pub fn adivinha_idioma(v: &[Palavra]) -> String {
         })
         .collect();
     pontos.sort_by(|a, b| b.0.total_cmp(&a.0));
-    if pontos[0].0 > 0.0 { pontos[0].1.into() } else { "pt".into() }
+    pontos
 }
 
 /// Texto corrido, com parágrafo nas pausas maiores.

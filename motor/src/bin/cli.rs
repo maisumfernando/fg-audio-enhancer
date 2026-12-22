@@ -33,7 +33,7 @@ fn main() -> Result<()> {
             let t = fala::Transcritor::abre(Path::new(&a[1]), rede::Disp::Cpu, 0)?;
             println!("abriu em {:.1}s", t0.elapsed().as_secs_f32());
             let t0 = std::time::Instant::now();
-            let v = t.tudo(&xs.iter().map(|x| &x[..]).collect::<Vec<_>>(), &AtomicBool::new(false), |_| {})?;
+            let v = t.tudo(&xs.iter().map(|x| &x[..]).collect::<Vec<_>>(), "", &AtomicBool::new(false), |_| {})?;
             println!("{}\n\n{}", fala::texto(&v), fala::srt(&fala::frases(&v, 7.0, 84, 0.8)));
             println!("RTF {:.3}", t0.elapsed().as_secs_f32() / (xs[0].len() as f32 / 48000.0));
         }
@@ -58,7 +58,7 @@ fn main() -> Result<()> {
                     diz(&clipe, nome, &uma(x)?);
                 }
                 for (nome, f) in [("tudo-voz", vec![&v[..]]), ("tudo-voz+sujo", vec![&v[..], &s[..]]), ("tudo-voz+mix25", vec![&v[..], &mix(0.25)[..]]), ("tudo-voz+sujo+estudio", vec![&v[..], &s[..], &e[..]])] {
-                    diz(&clipe, nome, &t.tudo(&f, &nunca, |_| {})?);
+                    diz(&clipe, nome, &t.tudo(&f, "", &nunca, |_| {})?);
                 }
                 if quem.starts_with("pt") {
                     let j = juntos.entry(cond.into()).or_insert_with(|| vec![vec![]; 4]);
@@ -75,7 +75,7 @@ fn main() -> Result<()> {
                         let mut p = vec![];
                         for (a, b) in fala::divide(&j[2], 26.0) { p.extend(uma(&j[2][a..b])?); }
                         p
-                    } else { t.tudo(&f.iter().map(|k| &j[*k][..]).collect::<Vec<_>>(), &nunca, |_| {})? };
+                    } else { t.tudo(&f.iter().map(|k| &j[*k][..]).collect::<Vec<_>>(), "", &nunca, |_| {})? };
                     diz(&clipe, nome, &p);
                 }
             }
