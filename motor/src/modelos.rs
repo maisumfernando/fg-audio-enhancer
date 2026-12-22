@@ -259,7 +259,7 @@ impl Central {
 
     /// Procura modelos no Hugging Face. Só devolve o que este programa consegue usar na função pedida.
     pub fn busca(&self, q: &str, f: Funcao) -> Result<Vec<Achado>> {
-        let mut u = format!("https://huggingface.co/api/models?limit=40&sort=downloads&direction=-1&search={}", codifica(q));
+        let mut u = format!("https://huggingface.co/api/models?limit={}&full=true&sort=downloads&direction=-1&search={}", if f == Funcao::Transcricao { 100 } else { 60 }, codifica(q));
         match f {
             Funcao::Traducao => u += "&filter=gguf",
             Funcao::Transcricao => u += "&pipeline_tag=automatic-speech-recognition",
@@ -267,10 +267,12 @@ impl Central {
             Funcao::Voz => u += "&filter=gguf&pipeline_tag=text-to-speech",
             Funcao::Motor => return Ok(vec![]),
         }
-        let s = cliente(25).get(&u).call().context("sem_internet")?.body_mut().with_config().limit(16 << 20).read_to_string()?;
+        let s = cliente(25).get(&u).call().context("sem_internet")?.body_mut().with_config().limit(48 << 20).read_to_string()?;
         let v: Vec<serde_json::Value> = serde_json::from_str(&s)?;
         Ok(v.into_iter()
             .filter(|m| m["gated"].as_bool() != Some(true) && !m["gated"].is_string())
+            // só o que tem um arquivo que o programa sabe abrir
+            .filter(|m| m["siblings"].as_array().map(|a| a.iter().any(|x| x["rfilename"].as_str().map(|n| serve(n, f)).unwrap_or(false))).unwrap_or(false))
             .map(|m| {
                 let tags: Vec<&str> = m["tags"].as_array().map(|t| t.iter().filter_map(|x| x.as_str()).collect()).unwrap_or_default();
                 let lic = tags.iter().find_map(|t| t.strip_prefix("license:")).unwrap_or("").to_string();
@@ -294,15 +296,7 @@ impl Central {
                 a.iter()
                     .filter_map(|x| {
                         let n = x["rfilename"].as_str()?;
-                        let l = n.to_lowercase();
-                        let ok = match f {
-                            Funcao::Traducao => l.ends_with(".gguf") && !l.contains("mmproj") && !l.contains("-of-0"),
-                            Funcao::Transcricao => l.ends_with(".bin") && l.contains("ggml"),
-                            Funcao::Tratamento => l.ends_with(".onnx"),
-                            Funcao::Voz => l.ends_with(".gguf"),
-                            Funcao::Motor => false,
-                        };
-                        ok.then(|| Arquivo { nome: n.rsplit('/').next().unwrap_or(n).into(), url: format!("https://huggingface.co/{repo}/resolve/{rev}/{}", n.split('/').map(codifica).collect::<Vec<_>>().join("/")), sha256: x["lfs"]["sha256"].as_str().unwrap_or("").into(), bytes: x["size"].as_u64().unwrap_or(0), abre: String::new() })
+                        serve(n, f).then(|| Arquivo { nome: n.rsplit('/').next().unwrap_or(n).into(), url: format!("https://huggingface.co/{repo}/resolve/{rev}/{}", n.split('/').map(codifica).collect::<Vec<_>>().join("/")), sha256: x["lfs"]["sha256"].as_str().unwrap_or("").into(), bytes: x["size"].as_u64().unwrap_or(0), abre: String::new() })
                     })
                     // sem conferência publicada, não baixa
                     .filter(|a| a.sha256.len() == 64)
@@ -350,6 +344,18 @@ pub struct Achado {
     pub atualizado: String,
 }
 /// O que a licença diz sobre uso comercial.
+/// O nome do arquivo diz se o programa consegue usá-lo nessa função.
+fn serve(nome: &str, f: Funcao) -> bool {
+    let l = nome.to_lowercase();
+    match f {
+        Funcao::Traducao => l.ends_with(".gguf") && !l.contains("mmproj") && !l.contains("-of-0"),
+        Funcao::Transcricao => l.ends_with(".bin") && l.contains("ggml") && !l.contains("vad"),
+        Funcao::Tratamento => l.ends_with(".onnx"),
+        Funcao::Voz => l.ends_with(".gguf"),
+        Funcao::Motor => false,
+    }
+}
+
 pub fn licenca_comercial(l: &str) -> Option<bool> {
     let l = l.to_lowercase().replace(' ', "-");
     if l.contains("-nc") || l.contains("noncommercial") || l.contains("non-commercial") || l.contains("research") || l == "cc-by-nc-4.0" {

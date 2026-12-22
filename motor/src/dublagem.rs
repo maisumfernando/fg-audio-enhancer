@@ -483,6 +483,8 @@ pub fn fala(s: &Servidor, voz: &Value, d: &mut Dublagem, dir: &Path, confere: Op
     let id = idioma(&d.idioma).context("idioma_desconhecido")?;
     std::fs::create_dir_all(dir)?;
     let n = d.linhas.len();
+    // quanto esta voz, neste idioma, costuma correr além do ritmo pedido; aprende a cada frase
+    let mut vies = 1f32;
     for i in 0..n {
         if cancela.load(Relaxed) {
             bail!("cancelado");
@@ -500,9 +502,13 @@ pub fn fala(s: &Servidor, voz: &Value, d: &mut Dublagem, dir: &Path, confere: Op
         let mut r = (bytes / fala).clamp(nat * 0.86, nat * 1.22).clamp(6.6, 29.0);
         let mut melhor: Option<(f32, Vec<f32>)> = None;
         for t in 0..4u32 {
-            let x = sintetiza(s, voz, id, &l.txt, Some(r), 11 + i as u32 * 7 + t * 101, cancela)?;
+            let pedido = (r / vies).clamp(6.6, 29.0);
+            let x = sintetiza(s, voz, id, &l.txt, Some(pedido), 11 + i as u32 * 7 + t * 101, cancela)?;
             let y = apara(&x).to_vec();
             let dur = y.len() as f32 / 48000.0;
+            if bytes > 20.0 && dur > 0.3 {
+                vies = (vies * 0.6 + 0.4 * bytes / dur / pedido).clamp(0.75, 1.6);
+            }
             // nota: passar do tempo custa caro, sobrar custa pouco, fala trocada custa muito
             let mut nota = if dur > max { (dur / max - 1.0) * 6.0 } else { ((max.min(fala * 1.1) - dur) / fala).max(0.0) * 0.6 };
             if dur < bytes / (nat * 2.2) || dur > bytes / nat * 2.4 + 1.0 {
@@ -523,8 +529,9 @@ pub fn fala(s: &Servidor, voz: &Value, d: &mut Dublagem, dir: &Path, confere: Op
         }
         let (nota, mut y) = melhor.context("voz_sem_resposta")?;
         let dur = y.len() as f32 / 48000.0;
-        let ritmo = if dur > max { (dur / max).min(1.28) } else { 1.0 };
-        if ritmo > 1.01 {
+        // sobrou tempo: fala até 10% mais devagar, para acompanhar a boca por mais tempo
+        let ritmo = if dur > max { (dur / max).min(1.28) } else if dur < fala * 0.97 { (dur / fala).max(0.9) } else { 1.0 };
+        if (ritmo - 1.0).abs() > 0.01 {
             y = estica(&y, ritmo);
         }
         let nome = format!("{:04}.raw", i + 1);
