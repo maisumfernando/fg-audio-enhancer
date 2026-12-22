@@ -1,7 +1,7 @@
 name: Teste do motor de voz
 on:
   workflow_dispatch:
-  push: { branches: [bancada], paths: [".github/workflows/voz-teste.yml", "bancada/voz/**"] }
+  push: { branches: [bancada], paths: [".github/workflows/voz-teste.yml", "bancada/voz/testa.py"] }
 permissions: { contents: read, actions: read }
 concurrency: { group: voz-teste, cancel-in-progress: true }
 jobs:
