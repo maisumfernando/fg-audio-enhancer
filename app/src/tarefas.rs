@@ -262,11 +262,12 @@ fn transcreve(ap: &App, p: &Projeto, idioma: &str, cancela: &AtomicBool, av: &mu
     av.diz("transcrevendo", 0.0);
     // a voz só limpa mantém todas as consoantes; é melhor para reconhecer do que a regenerada
     let v = p.camada("voz");
+    let fontes = [v, p.camada("original")];
     let pal = if m.adaptador == "whisper" {
         let exe = executavel(ap, "motor-whisper", "whisper-cli")?;
         whisper::transcreve(&exe, &arquivo(ap, &m, ".bin")?, v, idioma, &p.dir, ap.cfg.lock().usar_placa, cancela, |x| av.diz("transcrevendo", x))?
     } else {
-        Transcritor::abre(&ap.central.pasta(&m), Disp::Cpu, 0)?.tudo(v, cancela, |x| av.diz("transcrevendo", x))?
+        Transcritor::abre(&ap.central.pasta(&m), Disp::Cpu, 0)?.tudo(&fontes, cancela, |x| av.diz("transcrevendo", x))?
     };
     if pal.is_empty() {
         bail!("sem_fala");

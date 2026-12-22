@@ -26,19 +26,59 @@ fn main() -> Result<()> {
             let mut n = 0;
             p.monta(&t, Path::new(&a[2]), &AtomicBool::new(false), |x, y, q| { n += 1; midia::regrava(Path::new(&a[1]), i.video.as_ref().unwrap(), x, y, q, &std::env::temp_dir().join(format!("reg{n}.mp4"))) }, |_| {})?;
         }
-        // transcreve <pasta do modelo> <arquivo>
+        // transcreve <pasta do modelo> <voz limpa> [outras versões do mesmo som]
         Some("transcreve") => {
-            let x = le(Path::new(&a[2]))?;
+            let xs: Vec<Vec<f32>> = a[2..].iter().map(|p| le(Path::new(p))).collect::<Result<_>>()?;
             let t0 = std::time::Instant::now();
             let t = fala::Transcritor::abre(Path::new(&a[1]), rede::Disp::Cpu, 0)?;
             println!("abriu em {:.1}s", t0.elapsed().as_secs_f32());
-            println!("divide {:?}", fala::divide(&x, 26.0));
-            println!("inteiro: {}", fala::texto(&t.trecho(&dsp::reamostra(&x, 48000, 16000), 0.0)?));
             let t0 = std::time::Instant::now();
-            let v = t.tudo(&x, &AtomicBool::new(false), |_| {})?;
-            println!("{}\n{}", fala::texto(&v), fala::srt(&fala::frases(&v, 7.0, 84, 0.8)));
-            println!("{:?}", &v[..v.len().min(8)]);
-            println!("RTF {:.3}", t0.elapsed().as_secs_f32() / (x.len() as f32 / 48000.0));
+            let v = t.tudo(&xs.iter().map(|x| &x[..]).collect::<Vec<_>>(), &AtomicBool::new(false), |_| {})?;
+            println!("{}\n\n{}", fala::texto(&v), fala::srt(&fala::frases(&v, 7.0, 84, 0.8)));
+            println!("RTF {:.3}", t0.elapsed().as_secs_f32() / (xs[0].len() as f32 / 48000.0));
+        }
+        // mede-fala <pasta do modelo> <limpo> <sujo> <voz> <estúdio>: textos de cada versão, para a bancada
+        Some("mede-fala") => {
+            let t = fala::Transcritor::abre(Path::new(&a[1]), rede::Disp::Cpu, 0)?;
+            let nunca = AtomicBool::new(false);
+            let mut arqs: Vec<_> = std::fs::read_dir(&a[3])?.filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+            arqs.sort();
+            let pega = |d: usize, n: &str| le(&Path::new(&a[d]).join(n)).unwrap_or_default();
+            let diz = |clipe: &str, v: &str, p: &[fala::Palavra]| println!("{}", serde_json::json!({"clipe": clipe, "versao": v, "txt": fala::texto(p), "conf": p.iter().map(|w| (w.conf * 100.0).round()).collect::<Vec<_>>()}));
+            let uma = |x: &[f32]| t.trecho(&dsp::reamostra(x, 48000, 16000), 0.0);
+            let nivela = |x: &[f32]| { let g = dsp::lin(-24.0 - dsp::percentil(&dsp::envelope_db(x, 4800), 92.0)); x.iter().map(|v| v * g).collect::<Vec<f32>>() };
+            let mut juntos: std::collections::BTreeMap<String, Vec<Vec<f32>>> = Default::default();
+            for n in &arqs {
+                let (quem, cond) = n.trim_end_matches(".wav").split_once("__").unwrap_or((n, ""));
+                let (l, s, v, e) = (pega(2, &format!("{quem}__limpo.wav")), nivela(&pega(3, n)), nivela(&pega(4, n)), nivela(&pega(5, n)));
+                let mix = |k: f32| v.iter().zip(&s).map(|(a, b)| a * (1.0 - k) + b * k).collect::<Vec<f32>>();
+                let clipe = format!("{quem}__{cond}");
+                diz(&clipe, "certo", &uma(&l)?);
+                for (nome, x) in [("sujo", &s), ("voz", &v), ("estudio", &e), ("mix25", &mix(0.25)), ("mix50", &mix(0.5))] {
+                    diz(&clipe, nome, &uma(x)?);
+                }
+                for (nome, f) in [("tudo-voz", vec![&v[..]]), ("tudo-voz+sujo", vec![&v[..], &s[..]]), ("tudo-voz+mix25", vec![&v[..], &mix(0.25)[..]]), ("tudo-voz+sujo+estudio", vec![&v[..], &s[..], &e[..]])] {
+                    diz(&clipe, nome, &t.tudo(&f, &nunca, |_| {})?);
+                }
+                if quem.starts_with("pt") {
+                    let j = juntos.entry(cond.into()).or_insert_with(|| vec![vec![]; 4]);
+                    for (o, x) in j.iter_mut().zip([&l, &s, &v, &e]) {
+                        o.extend_from_slice(x);
+                        o.extend(std::iter::repeat(0.0).take(48000));
+                    }
+                }
+            }
+            for (cond, j) in juntos {
+                let clipe = format!("junto__{cond}");
+                for (nome, f) in [("velho", vec![2usize]), ("tudo-voz", vec![2]), ("tudo-voz+sujo", vec![2, 1]), ("tudo-voz+sujo+estudio", vec![2, 1, 3])] {
+                    let p = if nome == "velho" {
+                        let mut p = vec![];
+                        for (a, b) in fala::divide(&j[2], 26.0) { p.extend(uma(&j[2][a..b])?); }
+                        p
+                    } else { t.tudo(&f.iter().map(|k| &j[*k][..]).collect::<Vec<_>>(), &nunca, |_| {})? };
+                    diz(&clipe, nome, &p);
+                }
+            }
         }
         // lote <modelos> <pasta de wavs> <saida>: grava as camadas de voz para a bancada
         Some("lote") => {
@@ -144,7 +184,7 @@ fn main() -> Result<()> {
             w.escreve(&o)?;
             w.termina()?;
         }
-        _ => eprintln!("comandos: corta transcreve lote trata acaba"),
+        _ => eprintln!("comandos: corta transcreve mede-fala lote trata acaba calibra"),
     }
     Ok(())
 }

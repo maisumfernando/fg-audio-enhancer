@@ -171,20 +171,111 @@ impl Transcritor {
     }
 
     /// Transcreve o arquivo inteiro, quebrando nas pausas.
-    pub fn tudo(&self, voz48: &[f32], cancela: &AtomicBool, mut prog: impl FnMut(f32)) -> Result<Vec<Palavra>> {
-        let pedacos = divide(voz48, 26.0);
-        let mut v = vec![];
-        let tot = voz48.len().max(1) as f32;
-        for (a, b) in pedacos {
+    ///
+    /// `fontes` são versões do mesmo som. A primeira é a voz limpa, que diz onde há fala e marca os
+    /// tempos. O modelo às vezes pula uma frase inteira quando o trecho é longo ou o som é difícil;
+    /// por isso, onde há voz sem palavra, ele ouve de novo, só aquele pedaço e nas outras versões.
+    pub fn tudo(&self, fontes: &[&[f32]], cancela: &AtomicBool, mut prog: impl FnMut(f32)) -> Result<Vec<Palavra>> {
+        let voz = fontes[0];
+        let fala = Falado::novo(voz);
+        let ouve = |f: &[f32], a: usize, b: usize| -> Result<Vec<Palavra>> {
             if cancela.load(Ordering::Relaxed) {
                 anyhow::bail!("cancelado");
             }
-            let x = reamostra(&voz48[a..b], 48000, 16000);
-            v.extend(self.trecho(&x, a as f64 / 48000.0)?);
+            self.trecho(&reamostra(&f[a.min(f.len())..b.min(f.len())], 48000, 16000), a as f64 / 48000.0)
+        };
+        let mut v: Vec<Palavra> = vec![];
+        let tot = voz.len().max(1) as f32;
+        for (a, b) in divide(voz, PEDACO) {
+            let (ta, tb) = (a as f64 / 48000.0, b as f64 / 48000.0);
+            let mut melhor = (f32::MIN, vec![]);
+            for f in fontes {
+                let r = ouve(f, a, b)?;
+                let n = fala.nota(&r, ta, tb);
+                if n > melhor.0 {
+                    melhor = (n, r);
+                }
+            }
+            let mut r = melhor.1;
+            for _ in 0..2 {
+                let vaos = fala.vaos(&r, ta, tb);
+                if vaos.is_empty() {
+                    break;
+                }
+                let mut mudou = false;
+                for (x, y) in vaos {
+                    // um vão comprido vai em partes, para o modelo não pular de novo
+                    let (p, q) = (((x - 0.25).max(ta) * 48000.0) as usize, ((y + 0.25).min(tb) * 48000.0) as usize);
+                    let partes: Vec<(usize, usize)> = if y - x > 9.0 { divide(&voz[p..q.min(voz.len())], 8.0).into_iter().map(|(i, j)| (p + i, p + j)).collect() } else { vec![(p, q)] };
+                    for (p, q) in partes {
+                        let mut m = (0.0, vec![]);
+                        for f in fontes {
+                            let mut w = ouve(f, p, q)?;
+                            w.retain(|w| { let c = (w.ini + w.fim) / 2.0; c > x - 0.05 && c < y + 0.05 });
+                            let n = fala.nota(&w, p as f64 / 48000.0, q as f64 / 48000.0);
+                            if n > m.0 {
+                                m = (n, w);
+                            }
+                        }
+                        if !m.1.is_empty() {
+                            mudou = true;
+                            r.extend(m.1);
+                        }
+                    }
+                }
+                r.sort_by(|a, b| a.ini.total_cmp(&b.ini));
+                for i in 1..r.len() {
+                    if r[i - 1].fim > r[i].ini {
+                        r[i - 1].fim = r[i].ini.max(r[i - 1].ini + 0.02);
+                    }
+                }
+                if !mudou {
+                    break;
+                }
+            }
+            v.extend(r);
             prog(b as f32 / tot);
         }
-        ajusta_bordas(&mut v, voz48);
+        ajusta_bordas(&mut v, voz);
         Ok(v)
+    }
+}
+
+/// Tamanho máximo de cada pedaço que o modelo ouve de uma vez, em segundos.
+const PEDACO: f64 = 26.0;
+
+/// Onde existe voz, a cada 50 ms, sem depender das palavras.
+pub struct Falado(Vec<bool>);
+impl Falado {
+    pub fn novo(voz: &[f32]) -> Self {
+        let e = envelope_db(voz, 2400);
+        let lim = (percentil(&e, 95.0) - 24.0).max(-55.0);
+        Self(e.iter().map(|v| *v > lim).collect())
+    }
+    fn i(&self, t: f64) -> usize {
+        ((t * 20.0).round().max(0.0) as usize).min(self.0.len())
+    }
+    /// Segundos com voz entre `a` e `b`.
+    pub fn voz(&self, a: f64, b: f64) -> f64 {
+        let (a, b) = (self.i(a), self.i(b));
+        if b > a { self.0[a..b].iter().filter(|x| **x).count() as f64 / 20.0 } else { 0.0 }
+    }
+    /// Quanto da voz virou palavra, valendo mais as palavras de que o modelo tem certeza.
+    fn nota(&self, v: &[Palavra], a: f64, b: f64) -> f32 {
+        let tot = self.voz(a, b).max(0.05);
+        (v.iter().map(|p| self.voz(p.ini - 0.1, p.fim + 0.1).min(1.2) * (0.15 + p.conf as f64)).sum::<f64>() / tot) as f32
+    }
+    /// Trechos com voz e sem nenhuma palavra.
+    fn vaos(&self, v: &[Palavra], a: f64, b: f64) -> Vec<(f64, f64)> {
+        let mut r = vec![];
+        let mut ant = a;
+        for (x, y) in v.iter().map(|p| (p.ini, p.fim)).chain([(b, b)]) {
+            if x - ant > 0.7 && self.voz(ant + 0.1, x - 0.1) > 0.45 {
+                r.push((ant, x));
+            }
+            ant = ant.max(y);
+        }
+        r
     }
 }
 

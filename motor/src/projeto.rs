@@ -228,7 +228,9 @@ impl Projeto {
         drop((x16, ger16));
 
         prog(Etapa::Separando, 0.1);
-        let f = fusao::funde(&nat, &ger, &x);
+        let mut f = fusao::funde(&nat, &ger, &x);
+        // onde a voz regenerada diria outra coisa, fica a real; com eco a troca se ouve mais, então é mais rara
+        f.estudio = fusao::confere(&f.voz, &f.estudio, &f.dif, if f.diag.eco_db > -34.0 { 7.0 } else { 6.0 }).0;
         confere()?;
         let ig = 1.0 / g;
         let voz: Vec<f32> = f.voz.iter().map(|v| v * ig).collect();

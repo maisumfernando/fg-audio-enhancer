@@ -54,6 +54,9 @@ impl Default for Regras {
     }
 }
 
+/// Um "ééé" ou "hummm" mais comprido que isto, em segundos, já é tratado como fala.
+const MAX_HESITACAO: f64 = 1.6;
+
 /// Muletas certas (saem por padrão) e duvidosas (só aparecem como sugestão).
 fn lexico(id: &str) -> (&'static [&'static str], &'static [&'static str]) {
     match id.get(..2).unwrap_or("pt") {
@@ -253,17 +256,23 @@ pub fn sugere(voz: &[f32], pal: &[Palavra], r: &Regras) -> Vec<Item> {
         }
     }
     let soltos = sons_soltos(voz, pal, r.sensibilidade);
+    // voz demais num vão sem palavras é fala que a transcrição não entendeu, e fala nunca sai sozinha
+    let fala_solta = |a: f64, b: f64| {
+        let i = pal.partition_point(|p| p.ini < a);
+        let (x, y) = (if i > 0 { pal[i - 1].fim } else { 0.0 }, pal.get(i).map(|p| p.ini).unwrap_or(f64::MAX));
+        b - a > MAX_HESITACAO || soltos.iter().filter(|s| s.2 && s.0 >= x - 0.01 && s.1 <= y + 0.01).map(|s| s.1 - s.0).sum::<f64>() > MAX_HESITACAO
+    };
     for &(a, b, sonoro) in &soltos {
         let (m, lig) = if sonoro { (Motivo::Hesitacao, r.hesitacoes) } else { (Motivo::Respiro, r.respiros) };
         if lig && b - a > 0.09 {
-            v.push(Item { id: 0, ini: a, fim: b, motivo: m, txt: String::new(), ativo: true, pal: None });
+            v.push(Item { id: 0, ini: a, fim: b, motivo: m, txt: String::new(), ativo: !fala_solta(a, b), pal: None });
         }
     }
     if r.silencios {
         let fim = voz.len() as f64 / 48000.0;
         let mut ilhas: Vec<(f64, f64)> = pal.iter().map(|p| (p.ini, p.fim)).collect();
         // som que não é palavra e que a pessoa não pediu para tirar conta como conteúdo
-        ilhas.extend(soltos.iter().filter(|s| if s.2 { !r.hesitacoes } else { false }).map(|s| (s.0, s.1)));
+        ilhas.extend(soltos.iter().filter(|s| (s.2 && !r.hesitacoes) || fala_solta(s.0, s.1)).map(|s| (s.0, s.1)));
         ilhas.sort_by(|a, b| a.0.total_cmp(&b.0));
         let mut ant = 0.0;
         for (a, b) in ilhas.into_iter().chain([(fim, fim)]) {
@@ -426,6 +435,19 @@ mod testes {
         assert!(acha("A câmera é boa e está no lugar").is_empty());
         assert_eq!(acha("A câmera |0.3 é |0.4 boa"), vec![(Motivo::Muleta, "é".into(), true)]);
         assert_eq!(acha("Tem cor viva. |0.3 Então, |0.2 vamos ligar"), vec![(Motivo::Muleta, "Então,".into(), false)]);
+    }
+    #[test]
+    fn fala_nao_transcrita_nunca_sai() {
+        let (x, mut p) = monta("Liga a televisão |0.4 e procura a rede da sua casa |0.6 depois espera um pouco");
+        let tirada = p.drain(3..10).collect::<Vec<_>>();
+        let r = Regras::default();
+        let c = calcula(&sugere(&x, &p, &r), &p, &r, x.len() as f64 / 48000.0, &[]);
+        assert!(tirada.iter().all(|q| c.iter().all(|k| k.1 <= q.ini + 0.02 || k.0 >= q.fim - 0.02)), "{c:?} {tirada:?}");
+        // e um "ééé" curto continua saindo
+        let (x, mut p) = monta("Liga a televisão |0.3 éééééé |0.3 depois espera um pouco");
+        let e = p.remove(3);
+        let c = calcula(&sugere(&x, &p, &r), &p, &r, x.len() as f64 / 48000.0, &[]);
+        assert!(c.iter().any(|k| k.0 <= e.ini && k.1 >= e.fim), "{c:?} {e:?}");
     }
     #[test]
     fn folgas_e_restante() {
