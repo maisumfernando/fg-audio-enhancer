@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with: { ref: main }
+        with: { ref: ensaio }
       - uses: actions/checkout@v4
         with: { ref: bancada, path: b }
       - uses: dtolnay/rust-toolchain@stable
