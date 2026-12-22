@@ -256,7 +256,7 @@ impl Transcritor {
     }
 }
 
-const PEDACO: f64 = 26.0;
+const PEDACO: f64 = 16.0;
 
 /// Onde existe voz, a cada 50 ms, sem depender das palavras.
 pub struct Falado(Vec<bool>);
