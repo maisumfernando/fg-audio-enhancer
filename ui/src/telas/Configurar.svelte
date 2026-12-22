@@ -1,5 +1,5 @@
 <script>
-  import { E, salvaCfg, tema } from '../estado.svelte.js';
+  import { E, salvaCfg, tema, nomeia } from '../estado.svelte.js';
   import { chama, escolhePasta, abreUrl } from '../api.js';
   import { t, usa, idioma, IDIOMAS_UI, TEXTOS, tamanho } from '../i18n.svelte.js';
   import Dialogo from '../pecas/Dialogo.svelte';
@@ -14,7 +14,7 @@
 <Dialogo titulo={t('configuracoes')} largura={600}>
   <div class="g">
     <label>{t('idioma')}
-      <select class="campo" value={idioma()} onchange={(e) => { E.cfg.idioma = e.target.value; usa(e.target.value); salvaCfg(); }}>{#each IDIOMAS_UI as c}<option value={c}>{TEXTOS[c].nome_idioma}</option>{/each}</select></label>
+      <select class="campo" value={idioma()} onchange={(e) => { E.cfg.idioma = e.target.value; usa(e.target.value); nomeia(); salvaCfg(); }}>{#each IDIOMAS_UI as c}<option value={c}>{TEXTOS[c].nome_idioma}</option>{/each}</select></label>
     <div class="l"><span>{t('aparencia')}</span>
       <div class="seg">{#each ['escuro', 'claro'] as k}<button aria-pressed={E.cfg.tema === k} onclick={() => { E.cfg.tema = k; tema(); salvaCfg(); }}>{t('tema.' + k)}</button>{/each}</div></div>
     <div class="l"><span>{t('pasta_saida')}</span>

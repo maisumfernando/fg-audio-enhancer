@@ -65,7 +65,7 @@ async function abre(id) {
   E.vista = { ini: 0, fim: p.duracao };
   E.versaoOnda++;
   E.dubVer = p.dublagens[0]?.idioma ?? null;
-  titulo(`${p.info.nome} — ${t('app')}`);
+  nomeia();
   ouveOriginal(false);
 }
 async function recarrega(id) {
@@ -76,11 +76,13 @@ async function recarrega(id) {
     if (!E.dubVer || !p.dublagens.some((d) => d.idioma === E.dubVer)) E.dubVer = p.dublagens[0]?.idioma ?? null;
   }
 }
+export const nomeia = () => titulo(E.p ? `${E.p.info.nome} — ${t('app')}` : t('app'));
 export async function remove(id) {
   await chama('remove', { id });
   if (E.atual === id) {
     E.atual = null;
     E.p = null;
+    nomeia();
     const o = E.lista.find((a) => a.id !== id);
     if (o) seleciona(o.id);
   }
@@ -194,6 +196,7 @@ export async function comeca() {
   E.dubIdiomas = i.dub_idiomas;
   E.dubSel = [...(i.config.dub_idiomas || [])];
   usa(E.cfg.idioma || i.idioma_sistema);
+  nomeia();
   tema();
   E.tarefas = await chama('lista_tarefas');
   await ouve('pos', ([p, l, m]) => { E.pos = p; E.tocando = l; E.pico = m; });

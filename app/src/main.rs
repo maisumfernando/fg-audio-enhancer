@@ -385,6 +385,13 @@ fn limpa_trabalho_agora(ap: Ap) {
 #[tauri::command]
 fn mostra_janela(h: AppHandle) {
     if let Some(w) = h.get_webview_window("main") {
+        // em tela menor que a janela, abre maximizada em vez de sair pelas bordas
+        if let (Ok(Some(m)), Ok(t)) = (w.current_monitor(), w.outer_size()) {
+            let barra = (56.0 * m.scale_factor()) as u32;
+            if t.width > m.size().width || t.height + barra > m.size().height {
+                let _ = w.maximize();
+            }
+        }
         let _ = w.show();
         let _ = w.set_focus();
     }
