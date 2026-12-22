@@ -11,12 +11,13 @@ jobs:
     env: { GH_TOKEN: "${{ github.token }}" }
     steps:
       - uses: actions/checkout@v4
+      - uses: hendrikmuhs/ccache-action@v1.2
+        with: { key: llama-linux }
       - run: |
-          gh api repos/ggml-org/llama.cpp/releases/latest --jq '.tag_name, (.assets[]|[.name,.size,.digest]|@tsv)'
-          gh api repos/ggml-org/whisper.cpp/releases/latest --jq '.tag_name, (.assets[]|[.name,.size,.digest]|@tsv)'
-          A=$(gh api repos/ggml-org/llama.cpp/releases/latest --jq '[.assets[].name|select(test("ubuntu.*x64"))|select(test("vulkan|cuda|rocm|sycl|openvino|hip")|not)][0]')
-          gh release download -R ggml-org/llama.cpp -p "$A" -D /tmp/l && mkdir -p /tmp/ll && tar xf /tmp/l/"$A" -C /tmp/ll 2>/dev/null || unzip -q /tmp/l/"$A" -d /tmp/ll
-          find /tmp/ll | head -40
+          gh api 'repos/ggml-org/llama.cpp/releases?per_page=12' --jq '.[]|[.tag_name,.prerelease,(.assets|length),([.assets[].name|select(test("win"))][0:6]|join(" "))]|@tsv'
+          git clone -q --depth 1 -b b13605 https://github.com/ggml-org/llama.cpp /tmp/l && cd /tmp/l
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DLLAMA_CURL=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache > /dev/null
+          cmake --build build -j4 --target llama-server 2>&1 | tail -2; find build/bin | head
       - run: |
           pip install -q huggingface_hub
           python - <<'P'
@@ -27,8 +28,7 @@ jobs:
           open("/tmp/m","w").write(hf_hub_download(r,g))
           P
       - run: |
-          S=$(find /tmp/ll -name 'llama-server' -type f | head -1); [ -z "$S" ] && S=$(find /tmp/ll -name 'llama*' -type f -perm -u+x | head -1); echo "$S"
-          export LD_LIBRARY_PATH=$(dirname "$S")
+          S=/tmp/l/build/bin/llama-server
           "$S" -m "$(cat /tmp/m)" --port 8099 -c 8192 -t 4 --jinja > /tmp/s.log 2>&1 &
           for i in $(seq 90); do curl -sf http://127.0.0.1:8099/health && break; sleep 2; done || tail -30 /tmp/s.log
           python -u bancada/traducao/testa.py || tail -30 /tmp/s.log
