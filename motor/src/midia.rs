@@ -382,6 +382,9 @@ pub fn args_audio_video(c: &mut Command, fim: &Path, kbps: u32) {
 
 /// Um vídeo só com várias faixas de áudio (original tratado + dublagens), sem tocar na imagem.
 pub fn junta_faixas(video: &Path, faixas: &[FaixaExtra], fim: &Path, kbps: u32) -> Result<()> {
+    if let Some(p) = fim.parent() {
+        std::fs::create_dir_all(p).with_context(|| format!("pasta: {}", p.display()))?;
+    }
     let mut c = comando(ferramenta("ffmpeg"));
     c.args(["-v", "error", "-nostdin", "-i"]).arg(video);
     for f in faixas {
