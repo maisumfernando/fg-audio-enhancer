@@ -39,6 +39,7 @@
 "etapa.medindo": "正在调整音量",
 "etapa.transcrevendo": "正在转写语音",
 "etapa.abrindo_modelo": "正在打开模型",
+"etapa.ouvindo_voz": "正在挑选您声音的最佳样本",
 "etapa.revisando": "正在查找口误",
 "etapa.exportando": "正在导出",
 "etapa.traduzindo": "正在翻译（{i}）",

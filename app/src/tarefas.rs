@@ -449,10 +449,11 @@ fn dubla(ap: &Arc<App>, h: &AppHandle, arq: u32, idiomas: &[String], refaz: bool
         let exe = executavel(ap, "motor-voz", "zonos3-server")?;
         let v = Voz { modelo: m.arquivos.iter().find(|a| a.nome.contains("backbone")).or(m.arquivos.first()).map(|a| ap.central.pasta(&m).join(&a.nome)).context("modelo_ausente")?, cabecas: exe.parent().unwrap_or(Path::new("")).join("alinhamento"), exe };
         let s = dublagem::sobe_voz(&v, &p.dir, cancela)?;
-        let voz = dublagem::registra_voz(&s, &dublagem::amostra(p.camada("estudio"), &ed.palavras), cancela)?;
         // confere o que foi dito usando a transcrição, nos idiomas que ela entende
         let tr = ap.central.acha("transcricao-parakeet").filter(|m| ap.central.pronto(m)).and_then(|m| Transcritor::abre(&ap.central.pasta(&m), Disp::Cpu, 0).ok());
         let conf = |x: &[f32]| tr.as_ref().and_then(|t| t.trecho(&fg_motor::dsp::reamostra(x, 48000, 16000), 0.0).ok()).map(|v| fala::texto(&v)).unwrap_or_default();
+        av.diz("ouvindo_voz", 0.0);
+        let voz = dublagem::escolhe_voz(&s, &[p.camada("voz"), p.camada("original"), p.camada("estudio")], &ed.palavras, tr.as_ref().map(|_| &conf as &dyn Fn(&[f32]) -> String), &p.dir, cancela)?;
         for (k, (c, d)) in lista.iter_mut().enumerate() {
             if !d.dub.traduzida || d.dub.falada {
                 continue;

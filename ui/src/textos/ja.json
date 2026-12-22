@@ -39,6 +39,7 @@
 "etapa.medindo": "音量を調整中",
 "etapa.transcrevendo": "文字起こし中",
 "etapa.abrindo_modelo": "モデルを開いています",
+"etapa.ouvindo_voz": "あなたの声の最適なサンプルを選んでいます",
 "etapa.revisando": "言い間違いを探しています",
 "etapa.exportando": "書き出し中",
 "etapa.traduzindo": "翻訳中（{i}）",

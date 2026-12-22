@@ -203,9 +203,11 @@ Return JSON with one translation per id, in the same order, and nothing else.",
         id.estilo
     );
     let n = d.linhas.len();
+    // quem fala devagar em português também fala devagar na dublagem: cabe menos texto
+    let cps = id.cps * andamento(&d.linhas);
     let limites = |l: &Linha| {
         let (fala, tudo) = ((l.fim - l.ini).max(0.6) as f32, (l.ate - l.ini).max(0.7) as f32);
-        ((fala * id.cps).round().max(4.0) as usize, (tudo.min(fala * 1.25) * id.cps * 1.06).round().max(6.0) as usize)
+        ((fala * cps).round().max(4.0) as usize, (tudo.min(fala * 1.25) * cps * 1.06).round().max(6.0) as usize)
     };
     let lote = 12;
     let mut i = 0;
@@ -266,6 +268,17 @@ Return JSON with one translation per id, in the same order, and nothing else.",
     }
     d.traduzida = true;
     Ok(())
+}
+
+/// Quão rápido a pessoa fala em relação ao comum no idioma dela (1 = normal).
+fn andamento(l: &[Linha]) -> f32 {
+    let (mut c, mut t) = (0f32, 0f32);
+    for x in l.iter().filter(|x| x.fim - x.ini > 1.2) {
+        // ideogramas e sílabas valem mais tempo do que letras
+        c += x.orig.chars().map(|c| match c as u32 { 0x4e00..=0x9fff => 1.0 / 4.8, 0x3040..=0x30ff => 1.0 / 7.5, 0xac00..=0xd7af => 1.0 / 7.0, 0x0900..=0x0dff => 1.0 / 12.5, _ => 1.0 / 15.3 }).sum::<f32>();
+        t += (x.fim - x.ini) as f32;
+    }
+    if t < 3.0 { 0.97 } else { (c / t).clamp(0.72, 1.15) }
 }
 
 fn arruma(s: &str) -> String {
@@ -384,6 +397,35 @@ pub fn registra_voz(s: &Servidor, amostra: &[u8], cancela: &AtomicBool) -> Resul
     Ok(json!({ "speaker_embedding_id": j["id"].as_str().context("voz_nao_registrada")? }))
 }
 
+/// Escolhe de onde tirar a amostra do timbre. A voz regenerada pode soar bem e ainda assim confundir o
+/// modelo, que passa a embolar as palavras; aqui cada versão fala duas frases de teste e a transcrição diz
+/// qual saiu mais clara. A escolha fica guardada na pasta do projeto.
+pub fn escolhe_voz(s: &Servidor, fontes: &[&[f32]], pal: &[Palavra], confere: Option<&dyn Fn(&[f32]) -> String>, dir: &Path, cancela: &AtomicBool) -> Result<Value> {
+    let guarda = dir.join("amostra-da-voz.txt");
+    let ja = std::fs::read_to_string(&guarda).ok().and_then(|t| t.trim().parse::<usize>().ok()).filter(|i| *i < fontes.len());
+    let Some(c) = confere.filter(|_| ja.is_none()) else {
+        return registra_voz(s, &amostra(fontes[ja.unwrap_or(0)], pal), cancela);
+    };
+    let en = idioma("en-US").context("idioma_desconhecido")?;
+    let mut melhor: Option<(f32, usize, Value)> = None;
+    for (i, f) in fontes.iter().enumerate() {
+        let v = registra_voz(s, &amostra(f, pal), cancela)?;
+        let mut k = 0.0;
+        for (n, t) in ["In this video, I will show you how to connect your printer to the wireless network in less than ten minutes.", "It takes a while the first time, but after that everything works by itself, even when you turn it off."].iter().enumerate() {
+            k += parecido(&c(apara(&sintetiza(s, &v, en, t, None, 21 + n as u32, cancela)?)), t) / 2.0;
+        }
+        if melhor.as_ref().map(|m| k > m.0 + 0.02).unwrap_or(true) {
+            melhor = Some((k, i, v));
+        }
+        if melhor.as_ref().unwrap().0 > 0.93 {
+            break;
+        }
+    }
+    let (_, i, v) = melhor.context("voz_sem_resposta")?;
+    let _ = std::fs::write(guarda, i.to_string());
+    Ok(v)
+}
+
 fn sintetiza(s: &Servidor, voz: &Value, id: &Idioma, txt: &str, ritmo: Option<f32>, semente: u32, cancela: &AtomicBool) -> Result<Vec<f32>> {
     let mut c = json!({"text": txt, "language": id.voz, "stream": false, "seed": semente, "speaker_mode": "embedding", "laci": id.laci()});
     for (k, v) in voz.as_object().unwrap() {
@@ -396,6 +438,15 @@ fn sintetiza(s: &Servidor, voz: &Value, id: &Idioma, txt: &str, ritmo: Option<f3
     let b = s.pede("/v2/generate", &c, 600, cancela)?;
     let x: Vec<f32> = b.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).map(|v| if v.is_finite() { v } else { 0.0 }).collect();
     Ok(reamostra(&x, 44100, 48000))
+}
+
+/// A fala devia sumir aos poucos; se o arquivo acaba com som forte, o fim da frase ficou de fora.
+fn termina_de_repente(x: &[f32]) -> bool {
+    let e = envelope_db(x, 480);
+    if e.len() < 12 {
+        return true;
+    }
+    e[e.len() - 4..].iter().sum::<f32>() / 4.0 > percentil(&e, 97.0) - 22.0
 }
 
 /// Tira o silêncio das pontas.
@@ -483,8 +534,9 @@ pub fn fala(s: &Servidor, voz: &Value, d: &mut Dublagem, dir: &Path, confere: Op
     let id = idioma(&d.idioma).context("idioma_desconhecido")?;
     std::fs::create_dir_all(dir)?;
     let n = d.linhas.len();
-    // quanto esta voz, neste idioma, costuma correr além do ritmo pedido; aprende a cada frase
-    let mut vies = 1f32;
+    let calma = andamento(&d.linhas);
+    // ritmo natural desta voz neste idioma, em bytes por letra-segundo; aprende com as falas livres
+    let mut natural: Option<f32> = None;
     for i in 0..n {
         if cancela.load(Relaxed) {
             bail!("cancelado");
@@ -496,23 +548,34 @@ pub fn fala(s: &Servidor, voz: &Value, d: &mut Dublagem, dir: &Path, confere: Op
         }
         let (fala, max) = ((l.fim - l.ini).max(0.5) as f32, (l.ate - l.ini).max(0.5) as f32);
         let bytes = l.txt.len() as f32;
-        // ritmo que faria a frase durar o mesmo que a original, dentro do que soa natural
         let por_letra = bytes / l.txt.chars().count().max(1) as f32;
-        let nat = id.cps * por_letra;
-        let mut r = (bytes / fala).clamp(nat * 0.86, nat * 1.22).clamp(6.6, 29.0);
+        let comum = id.cps * por_letra;
+        let curta = l.txt.split_whitespace().count() <= 2 && bytes < 40.0;
+        // O modelo fala melhor sem ritmo imposto. Pedir pressa faz ele comer o fim da frase, porque conta
+        // também o silêncio das pontas; por isso o pedido inclui essa sobra e nunca foge muito do natural.
+        let pede = |dur: f32, nat: f32| (bytes / (dur + 0.35)).clamp(nat * 0.78, nat * 1.22).clamp(6.6, 27.0);
         let mut melhor: Option<(f32, Vec<f32>)> = None;
         let mut ouvido: Option<f32> = None;
+        let nat0 = natural.unwrap_or(comum * calma * 0.93);
+        let previsto = bytes / nat0;
+        let mut r = if curta || natural.is_none() || (previsto <= max * 1.08 && previsto >= fala * 0.72) { None } else if previsto > max { Some(pede(max * 1.06, nat0)) } else { Some(pede(fala * 0.92, nat0)) };
         for t in 0..4u32 {
-            let pedido = (r / vies).clamp(6.6, 29.0);
-            let x = sintetiza(s, voz, id, &l.txt, Some(pedido), 11 + i as u32 * 7 + t * 101, cancela)?;
+            let x = sintetiza(s, voz, id, &l.txt, r, 11 + i as u32 * 7 + t * 101, cancela)?;
+            let cortada = termina_de_repente(&x);
             let y = apara(&x).to_vec();
             let dur = y.len() as f32 / 48000.0;
-            if bytes > 20.0 && dur > 0.3 {
-                vies = (vies * 0.6 + 0.4 * bytes / dur / pedido).clamp(0.75, 1.6);
+            if r.is_none() && !curta && dur > bytes / comum * 0.45 && dur < bytes / comum * 2.2 {
+                let v = bytes / dur;
+                natural = Some(natural.map(|n| n * 0.7 + v * 0.3).unwrap_or(v));
             }
-            // nota: passar do tempo custa caro, sobrar custa pouco, fala trocada custa muito
-            let mut nota = if dur > max { (dur / max - 1.0) * 6.0 } else { ((max.min(fala * 1.1) - dur) / fala).max(0.0) * 0.6 };
-            if dur < bytes / (nat * 2.2) || dur > bytes / nat * 2.4 + 1.0 {
+            let nat = natural.unwrap_or(nat0);
+            // nota: passar do tempo custa caro, sobrar custa pouco, fala trocada ou sem fim custa muito
+            let aperto = dur / max;
+            let mut nota = if aperto > 1.0 { (aperto - 1.0) * 2.0 + (aperto - 1.2).max(0.0) * 8.0 } else { (fala * 0.75 - dur).max(0.0) / fala };
+            if cortada {
+                nota += 1.5;
+            }
+            if dur < bytes / (nat * 2.0) || dur > bytes / nat * 2.2 + 1.0 {
                 nota += 5.0;
             }
             let mut igual = false;
@@ -520,7 +583,7 @@ pub fn fala(s: &Servidor, voz: &Value, d: &mut Dublagem, dir: &Path, confere: Op
                 let k = parecido(&c(&y), &l.txt);
                 nota += ((0.86 - k) * 8.0).max(0.0);
                 // duas tentativas ouvidas do mesmo jeito: é um nome que a transcrição não conhece, e repetir não muda nada
-                igual = dur <= max && ouvido.map(|o| (o - k).abs() < 0.06 && k > 0.5).unwrap_or(false);
+                igual = !cortada && aperto <= 1.1 && ouvido.map(|o| (o - k).abs() < 0.06 && k > 0.6).unwrap_or(false);
                 ouvido = Some(k);
             }
             let bom = nota < 0.35 || igual;
@@ -530,7 +593,8 @@ pub fn fala(s: &Servidor, voz: &Value, d: &mut Dublagem, dir: &Path, confere: Op
             if bom {
                 break;
             }
-            r = if dur > max { (r * (dur / max).min(1.25)).min(nat * 1.45) } else { r }.clamp(6.6, 29.0);
+            // próxima tentativa: mais rápida se passou do tempo; se saiu errada ou sem fim, livre ou mais calma
+            r = if cortada && r.is_some() { if aperto > 1.15 { Some(pede(dur * 1.05, nat)) } else { None } } else if aperto > 1.12 && !curta { Some(pede(max * if t == 0 { 1.06 } else { 0.95 }, nat)) } else { None };
         }
         let (nota, mut y) = melhor.context("voz_sem_resposta")?;
         let dur = y.len() as f32 / 48000.0;

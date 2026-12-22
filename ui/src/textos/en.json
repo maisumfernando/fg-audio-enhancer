@@ -39,6 +39,7 @@
 "etapa.medindo": "Setting the volume",
 "etapa.transcrevendo": "Transcribing speech",
 "etapa.abrindo_modelo": "Opening the model",
+"etapa.ouvindo_voz": "Choosing the best sample of your voice",
 "etapa.revisando": "Looking for flubbed lines",
 "etapa.exportando": "Exporting",
 "etapa.traduzindo": "Translating ({i})",

@@ -39,6 +39,7 @@
 "etapa.medindo": "음량 조절 중",
 "etapa.transcrevendo": "말을 글로 옮기는 중",
 "etapa.abrindo_modelo": "모델 여는 중",
+"etapa.ouvindo_voz": "가장 좋은 목소리 샘플을 고르는 중",
 "etapa.revisando": "말실수 찾는 중",
 "etapa.exportando": "내보내는 중",
 "etapa.traduzindo": "번역 중({i})",

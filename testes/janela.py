@@ -64,12 +64,6 @@ def lufs(p):
 
 # ---- material: fala real em português com ventilador, ar e trânsito, um bipe no meio e pausas
 suj = sorted(glob.glob(str(dados / "**/sujo/pt_*__*.wav"), recursive=True)) or sorted(glob.glob(str(dados / "**/pt_*__ventilador10.wav"), recursive=True))
-# o que cada gravação de teste diz
-CERTO = {
-    "pt_1": "A ler a Fanny, aquela Fanny, que sabia tantos caminhos de ferro como eu. Que Vossa Excelência tem romances na sua biblioteca é convicção minha.",
-    "pt_2": "Entras a barra tu com toda a armada, e porque do caminho trabalhoso trarás a gente débil e cansada, diz que na terra podes reformá-la, que a natureza obriga a descer.",
-    "pt_3": "Machado de Assis. Advertência de 1874. Esta novela, sujeita às urgências da publicação",
-}
 def pal(t): return re.sub(r"[^\w\s]", "", t.lower()).split()
 def lembra(certo, dito):
     """parte das palavras certas que apareceram, na ordem"""
@@ -80,10 +74,9 @@ def acha(n): return next(p for p in suj if n in p)
 if not suj:
     print(list(dados.rglob("*"))[:40])
 bruto = T / "bruto.wav"
-print(sorted({Path(p).name.split("__")[0] for p in suj}), flush=True)
-partes = [acha("pt_1__ventilador10"), acha("pt_2__ar12"), acha("pt_3__transito0")]
-ff(*sum((["-i", p] for p in partes), []), "-f", "lavfi", "-i", "sine=1900:d=0.5", "-filter_complex",
-   "[0:a]aresample=48000,apad=pad_dur=1.6[a];[1:a]aresample=48000,apad=pad_dur=0.8[b];[2:a]aresample=48000[c];[a][b][c]concat=n=3:v=0:a=1[f];[3:a]aresample=48000,volume=0.4,adelay=12000[p];[f][p]amix=2:normalize=0:duration=first[m]", "-map", "[m]", "-ac", "1", bruto)
+# uma narração de tutorial com ventilador, pausas, um recomeço e o bipe da impressora
+AULA = json.loads(Path(__file__).with_name("aula.json").read_text("utf-8")); BIPE = AULA["bipe"]
+ff("-i", Path(__file__).with_name("aula.opus"), "-ac", "1", "-ar", "48000", bruto)
 video = T / "aula de teste.mp4"
 ff("-loop", "1", "-framerate", "30", "-i", Path(__file__).with_name("cena.jpg"), "-i", bruto, "-shortest", "-vf", "zoompan=z='1+0.00025*on':d=1:s=1280x720:fps=30:x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2'", "-c:v", "libx264", "-preset", "veryfast", "-g", "60", "-sc_threshold", "0", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", video)
 ff("-i", video, "-c", "copy", T / "mesmo em mkv.mkv")
@@ -177,7 +170,7 @@ try:
         foto("som")
         P = inv("abre", {"id": 1})
         print("diagnóstico", P["diag"], "sons", [(round(e["ini"], 1), e["tonal"]) for e in P["eventos"]], flush=True)
-        ok("acha o bipe", any(e["tonal"] and abs(e["ini"] - 12) < 0.6 for e in P["eventos"]))
+        ok("acha o bipe", any(e["tonal"] and abs(e["ini"] - BIPE) < 0.6 for e in P["eventos"]))
         vd = pg.evaluate("(() => { const v = document.querySelector('video'); return v ? [v.videoWidth, v.readyState, v.error && v.error.code] : null })()")
         ok("prévia do vídeo", vd and vd[0] > 0, vd)
         # reprodução
@@ -198,18 +191,19 @@ try:
             print("idioma", E["idioma_fala"], "cortes", [[round(a, 2), round(c, 2)] for a, c in P["cortes"]], flush=True)
             ok("idioma detectado", E["idioma_fala"] == "pt", E["idioma_fala"]); ok("sugere cortes", len(P["cortes"]) > 0, len(P["cortes"]))
             # a fala que existe no som tem de estar no texto (o modelo às vezes pula frases inteiras)
-            certo = " ".join(CERTO.get(k, "") for k in ("pt_1", "pt_2", "pt_3"))
-            if certo.strip():
-                k = lembra(certo, " ".join(w["txt"] for w in E["palavras"])); ok("transcreve tudo o que foi dito", k >= .75, f"{k:.0%} das palavras")
+            k = lembra(" ".join(AULA["falas"]), " ".join(w["txt"] for w in E["palavras"])); ok("transcreve tudo o que foi dito", k >= .85, f"{k:.0%} das palavras")
+            ok("acha o recomeço", any(i["motivo"] == "recomeco" and i["ativo"] and i["txt"].startswith("Primeiro") for i in E["itens"]), [(i["motivo"], i["txt"]) for i in E["itens"] if i["txt"]])
             # um som mantido (o bipe da impressora) não pode sair junto com o silêncio
-            inv("ajusta", {"id": 1, "ajustes": E["ajustes"], "zonas": [{"ini": 11.9, "fim": 12.6, "modo": "sons", "nivel": 1.0}]}); time.sleep(1)
-            C = inv("abre", {"id": 1})["cortes"]; ok("som mantido não é cortado", all(y <= 11.92 or x >= 12.58 for x, y in C), [[round(x, 2), round(y, 2)] for x, y in C])
+            inv("ajusta", {"id": 1, "ajustes": E["ajustes"], "zonas": [{"ini": BIPE - .1, "fim": BIPE + .5, "modo": "sons", "nivel": 1.0}]}); time.sleep(1)
+            C = inv("abre", {"id": 1})["cortes"]; ok("som mantido não é cortado", all(y <= BIPE - .08 or x >= BIPE + .48 for x, y in C), [[round(x, 2), round(y, 2)] for x, y in C])
             # cortar pelo texto
             sp = pg.query_selector_all("[data-i]"); a, c = sp[4].bounding_box(), sp[7].bounding_box()
             pg.mouse.move(a["x"] + 3, a["y"] + 8); pg.mouse.down(); pg.mouse.move(c["x"] + 6, c["y"] + 8, steps=6); pg.mouse.up(); time.sleep(.5); foto("texto-selecionado")
             pg.keyboard.press("Delete"); time.sleep(1)
             C = inv("abre", {"id": 1})["cortes"]; w = E["palavras"][5]; ok("corta pelo texto", any(x <= w["ini"] + .02 and y >= w["fim"] - .02 for x, y in C))
             foto("cortado")
+            # desfaz esse corte, para a dublagem ter as frases inteiras
+            inv("itens", {"id": 1, "itens": [i for i in inv("abre", {"id": 1})["edicao"]["itens"] if i["motivo"] != "manual"]})
 
         manda()
         # ------------------------------------------------ exportação
@@ -293,7 +287,7 @@ try:
                 n = ult(); inv("adiciona", {"caminhos": [str(f)]}); s, v = fim("trata", 900, n); i = v and v[-1]["t"]["arq"]
                 n = ult(); inv("tarefa", {"t": {"tarefa": "transcreve", "arq": i, "idioma": curto}}); t0 = time.time(); s, v = fim("transcreve", 2400, n)
                 tx = " ".join(w["txt"] for w in inv("abre", {"id": i})["edicao"]["palavras"]); k = lembra(textos.get(l, ""), tx)
-                ok(f"dublagem {l} é entendida", v and v[0]["estado"] == "pronto" and k > (.35 if l == "hi-IN" else .7), f"{k:.0%} em {time.time()-t0:.0f}s {v and v[0]['erro']} | {tx}")
+                ok(f"dublagem {l} é entendida", v and v[0]["estado"] == "pronto" and k > (.5 if l == "hi-IN" else .75), f"{k:.0%} em {time.time()-t0:.0f}s {v and v[0]['erro']} | {tx}")
                 inv("remove", {"id": i})
             # um vídeo só com todas as faixas
             n = ult(); inv("tarefa", {"t": {"tarefa": "dubla", "arq": 1, "idiomas": ["en-US", "es-419", "hi-IN"], "com_cortes": True, "saida": {"pasta": str(T / "junto"), "audio": None, "video": False, "junto": True}}}); s, v = fim("dubla", 900, n)

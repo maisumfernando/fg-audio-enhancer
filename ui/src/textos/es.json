@@ -39,6 +39,7 @@
 "etapa.medindo": "Ajustando el volumen",
 "etapa.transcrevendo": "Transcribiendo el habla",
 "etapa.abrindo_modelo": "Abriendo el modelo",
+"etapa.ouvindo_voz": "Eligiendo la mejor muestra de tu voz",
 "etapa.revisando": "Buscando errores de grabación",
 "etapa.exportando": "Exportando",
 "etapa.traduzindo": "Traduciendo ({i})",

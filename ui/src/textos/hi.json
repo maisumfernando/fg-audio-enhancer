@@ -39,6 +39,7 @@
 "etapa.medindo": "वॉल्यूम ठीक किया जा रहा है",
 "etapa.transcrevendo": "बोली को लिखा जा रहा है",
 "etapa.abrindo_modelo": "मॉडल खुल रहा है",
+"etapa.ouvindo_voz": "आपकी आवाज़ का सबसे अच्छा नमूना चुना जा रहा है",
 "etapa.revisando": "बोलने की ग़लतियाँ खोजी जा रही हैं",
 "etapa.exportando": "एक्सपोर्ट हो रहा है",
 "etapa.traduzindo": "अनुवाद हो रहा है ({i})",

@@ -39,6 +39,7 @@
 "etapa.medindo": "Настраиваем громкость",
 "etapa.transcrevendo": "Расшифровываем речь",
 "etapa.abrindo_modelo": "Открываем модель",
+"etapa.ouvindo_voz": "Выбираем лучший образец вашего голоса",
 "etapa.revisando": "Ищем оговорки",
 "etapa.exportando": "Экспортируем",
 "etapa.traduzindo": "Переводим ({i})",

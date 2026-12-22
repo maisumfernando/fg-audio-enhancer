@@ -39,6 +39,7 @@
 "etapa.medindo": "جارٍ ضبط مستوى الصوت",
 "etapa.transcrevendo": "جارٍ تفريغ الكلام",
 "etapa.abrindo_modelo": "جارٍ فتح النموذج",
+"etapa.ouvindo_voz": "جارٍ اختيار أفضل عينة من صوتك",
 "etapa.revisando": "جارٍ البحث عن زلات الكلام",
 "etapa.exportando": "جارٍ التصدير",
 "etapa.traduzindo": "جارٍ الترجمة ({i})",

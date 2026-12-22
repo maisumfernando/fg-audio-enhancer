@@ -39,6 +39,7 @@
 "etapa.medindo": "Ses düzeyi ayarlanıyor",
 "etapa.transcrevendo": "Konuşma yazıya dökülüyor",
 "etapa.abrindo_modelo": "Model açılıyor",
+"etapa.ouvindo_voz": "Sesinizin en iyi örneği seçiliyor",
 "etapa.revisando": "Hatalı cümleler aranıyor",
 "etapa.exportando": "Dışa aktarılıyor",
 "etapa.traduzindo": "Çevriliyor ({i})",
