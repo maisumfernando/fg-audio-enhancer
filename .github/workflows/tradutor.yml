@@ -1,0 +1,34 @@
+name: Teste de tradução
+on:
+  workflow_dispatch:
+  push: { branches: [bancada], paths: [".github/workflows/tradutor.yml", "bancada/traducao/**"] }
+permissions: { contents: read }
+jobs:
+  traduz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy: { fail-fast: false, matrix: { m: ["google/gemma-4-E4B-it-qat-q4_0-gguf", "google/gemma-4-12B-it-qat-q4_0-gguf"] } }
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          gh api repos/ggml-org/llama.cpp/releases/latest --jq '.tag_name, (.assets[]|[.name,.size,.digest]|@tsv)'
+          gh api repos/ggml-org/whisper.cpp/releases/latest --jq '.tag_name, (.assets[]|[.name,.size,.digest]|@tsv)'
+          A=$(gh api repos/ggml-org/llama.cpp/releases/latest --jq '[.assets[].name|select(test("ubuntu.*x64"))|select(test("vulkan|cuda|rocm|sycl|openvino|hip")|not)][0]')
+          gh release download -R ggml-org/llama.cpp -p "$A" -D /tmp/l && mkdir -p /tmp/ll && tar xf /tmp/l/"$A" -C /tmp/ll 2>/dev/null || unzip -q /tmp/l/"$A" -d /tmp/ll
+          find /tmp/ll | head -40
+      - run: |
+          pip install -q huggingface_hub
+          python - <<'P'
+          from huggingface_hub import HfApi, hf_hub_download
+          r="${{ matrix.m }}"; a=HfApi(); i=a.model_info(r, files_metadata=True); print(i.card_data.license if i.card_data else None, i.gated)
+          for f in i.siblings: print(f.rfilename, f.size, f.lfs.sha256 if f.lfs else "")
+          g=[f.rfilename for f in i.siblings if f.rfilename.endswith(".gguf") and "mmproj" not in f.rfilename][0]
+          open("/tmp/m","w").write(hf_hub_download(r,g))
+          P
+      - run: |
+          S=$(find /tmp/ll -name 'llama-server' -type f | head -1); [ -z "$S" ] && S=$(find /tmp/ll -name 'llama*' -type f -perm -u+x | head -1); echo "$S"
+          export LD_LIBRARY_PATH=$(dirname "$S")
+          "$S" -m "$(cat /tmp/m)" --port 8099 -c 8192 -t 4 --jinja > /tmp/s.log 2>&1 &
+          for i in $(seq 90); do curl -sf http://127.0.0.1:8099/health && break; sleep 2; done || tail -30 /tmp/s.log
+          python -u bancada/traducao/testa.py || tail -30 /tmp/s.log
