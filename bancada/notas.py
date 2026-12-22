@@ -59,7 +59,7 @@ def uma(arg):
 
 def dnsmos():
     import onnxruntime as ort
-    s = ort.InferenceSession("/tmp/dnsmos.onnx", providers=["CPUExecutionProvider"]); T = int(9.01 * 16000)
+    s = ort.InferenceSession(os.environ.get("DNSMOS", "/tmp/dnsmos.onnx"), providers=["CPUExecutionProvider"]); T = int(9.01 * 16000)
     ps, pb, po = np.poly1d([-0.08397278, 1.22083953, 0.0052439]), np.poly1d([-0.13166888, 1.60915514, -0.39604546]), np.poly1d([-0.06766283, 1.11546468, 0.04602535])
     def f(x):
         x = r16(x); x = np.resize(x, max(len(x), T)); r = []
@@ -77,9 +77,10 @@ def main():
     from distillmos import ConvTransformerSQAModel
     dm = ConvTransformerSQAModel().eval()
     from resemblyzer import VoiceEncoder, preprocess_wav
+    _tl = torch.load; torch.load = lambda *a, **k: _tl(*a, **{**k, "weights_only": False})
     enc = VoiceEncoder("cpu", verbose=False)
     import sherpa_onnx
-    p = glob.glob("/tmp/parakeet/*/encoder*.onnx")[0]; b = os.path.dirname(p)
+    p = glob.glob(os.environ.get("PARAKEET", "/tmp/parakeet") + "/*/encoder*.onnx")[0]; b = os.path.dirname(p)
     asr = sherpa_onnx.OfflineRecognizer.from_transducer(encoder=p, decoder=glob.glob(b + "/decoder*.onnx")[0], joiner=glob.glob(b + "/joiner*.onnx")[0], tokens=b + "/tokens.txt", num_threads=4, model_type="nemo_transducer")
     def fala(x):
         s = asr.create_stream(); s.accept_waveform(16000, r16(x)); asr.decode_stream(s)
@@ -104,6 +105,7 @@ def main():
         except Exception: d["voz_igual"] = np.nan
         d["wer"] = wer(txt[v], fala(x))
     df = pd.DataFrame([d for d in L if "erro" not in d]); df["cond"] = df.clipe.str.split("__").str[1]; df.to_csv(f"{destino}/notas.csv", index=False)
+    df.to_csv(f"{destino}/notas.csv", index=False)
     cols = [c for c in ["pesq", "estoi", "sisdr", "lsd", "sig", "bak", "ovrl", "dmos", "voz_igual", "tom_err", "wer", "grave_db", "agudo_db", "pausa_db"] if c in df]
     t = df.groupby("modelo")[cols].mean().round(2)
     for m in t.index:
