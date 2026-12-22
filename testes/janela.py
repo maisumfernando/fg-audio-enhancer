@@ -65,7 +65,11 @@ def lufs(p):
 # ---- material: fala real em português com ventilador, ar e trânsito, um bipe no meio e pausas
 suj = sorted(glob.glob(str(dados / "**/sujo/pt_*__*.wav"), recursive=True)) or sorted(glob.glob(str(dados / "**/pt_*__ventilador10.wav"), recursive=True))
 # o que cada gravação de teste diz
-CERTO = {}
+CERTO = {
+    "pt_1": "A ler a Fanny, aquela Fanny, que sabia tantos caminhos de ferro como eu. Que Vossa Excelência tem romances na sua biblioteca é convicção minha.",
+    "pt_2": "Entras a barra tu com toda a armada, e porque do caminho trabalhoso trarás a gente débil e cansada, diz que na terra podes reformá-la, que a natureza obriga a descer.",
+    "pt_3": "Machado de Assis. Advertência de 1874. Esta novela, sujeita às urgências da publicação",
+}
 def pal(t): return re.sub(r"[^\w\s]", "", t.lower()).split()
 def lembra(certo, dito):
     """parte das palavras certas que apareceram, na ordem"""

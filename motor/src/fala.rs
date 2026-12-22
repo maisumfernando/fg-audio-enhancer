@@ -43,6 +43,8 @@ pub struct Transcritor {
     fichas: Vec<String>,
     mel: Vec<Vec<(usize, f32)>>,
     n_mel: usize,
+    /// Tamanho máximo de cada pedaço que o modelo ouve de uma vez, em segundos.
+    pub pedaco: f64,
 }
 
 impl Transcritor {
@@ -61,7 +63,7 @@ impl Transcritor {
             }
             fichas[n] = f.to_string();
         }
-        Ok(Self { enc: Rede::abre(&ach("encoder")?, disp, fios)?, dec: Rede::abre(&ach("decoder")?, Disp::Cpu, 1)?, jun: Rede::abre(&ach("joiner")?, Disp::Cpu, 1)?, fichas, mel: mel_slaney(16000.0, 512, 128, 0.0, 8000.0), n_mel: 128 })
+        Ok(Self { enc: Rede::abre(&ach("encoder")?, disp, fios)?, dec: Rede::abre(&ach("decoder")?, Disp::Cpu, 1)?, jun: Rede::abre(&ach("joiner")?, Disp::Cpu, 1)?, fichas, mel: mel_slaney(16000.0, 512, 128, 0.0, 8000.0), n_mel: 128, pedaco: PEDACO })
     }
 
     fn tracos(&self, x: &[f32]) -> (Vec<f32>, usize) {
@@ -191,7 +193,7 @@ impl Transcritor {
                 })
                 .collect()
         };
-        let pedacos = divide(voz, PEDACO);
+        let pedacos = divide(voz, self.pedaco);
         let tot = voz.len().max(1) as f32;
         let mut todos = vec![];
         for &(a, b) in &pedacos {
@@ -254,7 +256,6 @@ impl Transcritor {
     }
 }
 
-/// Tamanho máximo de cada pedaço que o modelo ouve de uma vez, em segundos.
 const PEDACO: f64 = 26.0;
 
 /// Onde existe voz, a cada 50 ms, sem depender das palavras.
