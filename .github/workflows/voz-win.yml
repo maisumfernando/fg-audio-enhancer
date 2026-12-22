@@ -1,0 +1,21 @@
+name: Servidor de voz no Windows
+on:
+  push: { branches: [bancada], paths: [".github/workflows/voz-win.yml", "bancada/voz/testa_win.py"] }
+permissions: { contents: read, actions: read }
+concurrency: { group: voz-win, cancel-in-progress: true }
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: motor-voz-windows, path: voz, run-id: 51074436570, github-token: "${{ github.token }}" }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - shell: bash
+        run: choco install -y -r --no-progress ffmpeg > /dev/null; pip install -q huggingface_hub; bash bancada/voz/prepara.sh
+      - shell: bash
+        run: |
+          export ZONOS3_FFMPEG="$(cygpath -w "$(find /c/ProgramData/chocolatey/lib/ffmpeg -name ffmpeg.exe | head -1)")"; echo "$ZONOS3_FFMPEG"
+          python -u bancada/voz/testa_win.py ./voz/zonos3-server.exe mod/gguf amostra.wav
