@@ -1,0 +1,29 @@
+# Mede de qual versão do som a transcrição entende melhor, e se ela para de pular frases.
+name: Fala
+on:
+  workflow_dispatch:
+  push: { branches: [bancada], paths: [".github/workflows/fala.yml", "bancada/fala.py"] }
+permissions: { contents: read, actions: read }
+concurrency: { group: fala, cancel-in-progress: true }
+jobs:
+  mede:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main }
+      - uses: actions/checkout@v4
+        with: { ref: bancada, path: b }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/download-artifact@v4
+        with: { name: dados, path: dados, run-id: 51074549890, github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v4
+        with: { name: saida-motor, path: saidas, run-id: 51088911648, github-token: "${{ github.token }}" }
+      - run: |
+          sudo apt-get install -y -qq ffmpeg > /dev/null
+          curl -sSfL https://github.com/microsoft/onnxruntime/releases/download/v1.32.0/onnxruntime-linux-x64-1.32.0.tgz | tar xz -C /tmp
+          curl -sSfL https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2 | tar xj
+          cargo build -p fg-motor --release
+      - run: |
+          FG_ORT=$(ls /tmp/onnxruntime-linux-x64-1.32.0/lib/libonnxruntime.so.1.*) ./target/release/fg-audio-cli mede-fala sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8 dados/limpo dados/sujo saidas/fg-real saidas/fg-estudio > falas.jsonl
+          python3 b/bancada/fala.py falas.jsonl
