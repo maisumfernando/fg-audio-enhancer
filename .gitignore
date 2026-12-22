@@ -9,3 +9,4 @@ app/gen/
 ui/demo/
 ui/dist/
 ui/demo-midia/
+testes/__pycache__/

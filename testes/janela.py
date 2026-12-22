@@ -55,7 +55,7 @@ partes = [acha("pt_2__ventilador10"), acha("pt_2__ar12"), acha("pt_2__transito0"
 ff(*sum((["-i", p] for p in partes), []), "-f", "lavfi", "-i", "sine=1900:d=0.5", "-filter_complex",
    "[0:a]aresample=48000,apad=pad_dur=1.6[a];[1:a]aresample=48000,apad=pad_dur=0.8[b];[2:a]aresample=48000[c];[a][b][c]concat=n=3:v=0:a=1[f];[3:a]aresample=48000,volume=0.25,adelay=12000[p];[f][p]amix=2:normalize=0:duration=first[m]", "-map", "[m]", "-ac", "1", bruto)
 video = T / "aula de teste.mp4"
-ff("-f", "lavfi", "-i", "testsrc2=s=1280x720:r=30", "-i", bruto, "-shortest", "-c:v", "libx264", "-preset", "veryfast", "-g", "60", "-sc_threshold", "0", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", video)
+ff("-loop", "1", "-framerate", "30", "-i", Path(__file__).with_name("cena.jpg"), "-i", bruto, "-shortest", "-vf", "zoompan=z='1+0.00025*on':d=1:s=1280x720:fps=30:x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2'", "-c:v", "libx264", "-preset", "veryfast", "-g", "60", "-sc_threshold", "0", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", video)
 ff("-i", video, "-c", "copy", T / "mesmo em mkv.mkv")
 D = ficha(video)
 print("video de teste", D, flush=True)
@@ -182,6 +182,20 @@ try:
             n = ult(); inv("tarefa", {"t": {"tarefa": "exporta", "arq": 2, "itens": [{"destino": str(SAI / "mkv.mkv"), "tipo": "video", "kbps": 320, "cortes": False, "trecho": [4.2, 12.0]}]}}); s, v = fim("exporta", 600, n)
             ok("mkv cortado", v and v[0]["estado"] == "pronto", v and (v[0]["erro"] or ficha(SAI / "mkv.mkv")))
             inv("remove", {"id": 2}); pg.click("nav .item >> nth=0"); time.sleep(1)
+
+        # ------------------------------------------------ demonstração do site
+        if "demo" in quais:
+            lim = sorted(glob.glob(str(dados / "**/limpo/pt_*__limpo.wav"), recursive=True)); print(lim)
+            for k, c in enumerate(lim[:4]):
+                d = T / f"demo{k}.wav"
+                ff("-i", c, "-f", "lavfi", "-i", "anoisesrc=color=brown:amplitude=1:r=48000:seed=3", "-f", "lavfi", "-i", "anoisesrc=color=pink:amplitude=1:r=48000:seed=9", "-f", "lavfi", "-i", "sine=119:r=48000", "-filter_complex",
+                   "[0:a]aresample=48000,loudnorm=I=-24:LRA=11:TP=-3,aresample=48000,aecho=0.9:0.5:23|37|61:0.22|0.16|0.10[v];[1:a]volume=0.30,tremolo=f=6.5:d=0.25[a];[2:a]highpass=300,lowpass=5200,volume=0.075[b];[3:a]volume=0.03[h];[v][a][b][h]amix=4:normalize=0:duration=first[m]", "-map", "[m]", "-ac", 1, "-ar", 48000, d)
+                n = ult(); inv("adiciona", {"caminhos": [str(d)]}); s2, v = fim("trata", 900, n); i = v and v[-1]["t"]["arq"]
+                n = ult(); inv("tarefa", {"t": {"tarefa": "exporta", "arq": i, "itens": [{"destino": str(T / f"demo{k}-depois.wav"), "tipo": "audio", "formato": "wav24", "kbps": 0, "cortes": False}]}}); fim("exporta", 300, n)
+                print("demo", k, inv("abre", {"id": i})["diag"], lufs(d), lufs(T / f"demo{k}-depois.wav"), flush=True)
+                ff("-i", d, "-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-ar", 48000, "-b:a", "96k", telas / f"demo{k}-antes.mp3"); ff("-i", T / f"demo{k}-depois.wav", "-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-ar", 48000, "-b:a", "96k", telas / f"demo{k}-depois.mp3")
+                inv("remove", {"id": i})
+            pg.click("nav .item >> nth=0"); time.sleep(1)
 
         # ------------------------------------------------ modelos
         if "modelos" in quais:

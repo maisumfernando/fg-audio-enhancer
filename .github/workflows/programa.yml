@@ -2,7 +2,7 @@
 name: Programa
 on:
   workflow_dispatch:
-    inputs: { testes: { description: "o que testar", default: "som cortes exporta dub modelos" } }
+    inputs: { testes: { description: "o que testar", default: "som cortes exporta demo dub modelos" } }
   push: { branches: [main], paths: ["app/**", "motor/**", "ui/**", "modelos/**", "Cargo.*", "testes/**", ".github/workflows/programa.yml", "LICENCAS-DE-TERCEIROS.md"] }
 permissions: { contents: write, actions: read }
 concurrency: { group: programa, cancel-in-progress: true }
@@ -72,7 +72,7 @@ jobs:
           echo "PROG=$p" >> $env:GITHUB_ENV
       - name: Testa a janela
         shell: bash
-        run: python -u testes/janela.py "$PROG" dados telas ${{ github.event.inputs.testes || 'som cortes exporta dub modelos' }}
+        run: python -u testes/janela.py "$PROG" dados telas ${{ github.event.inputs.testes || 'som cortes exporta demo dub modelos' }}
       - if: always()
         name: Guarda as telas para conferência
         shell: bash
