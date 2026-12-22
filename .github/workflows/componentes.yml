@@ -1,0 +1,155 @@
+# Monta as peças que o programa baixa no primeiro uso: motores auxiliares (compilados aqui, a partir do código dos autores)
+# e modelos no formato leve. Cada peça sai com SHA-256; o catálogo do programa só aceita o arquivo se ele bater.
+name: Componentes
+on:
+  workflow_dispatch:
+  push: { branches: [main], paths: [".github/workflows/componentes.yml", "ferramentas/prepara_modelos.py"] }
+permissions: { contents: write }
+concurrency: { group: componentes, cancel-in-progress: true }
+env:
+  ZONOS: 77a3bafdeb2eb2b99d1c15d2bf3339b6062bfc74
+  WHISPER: v1.9.6
+  LLAMA: b13604
+jobs:
+  voz:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - name: Código da Zyphra
+        shell: bash
+        run: |
+          git clone -q https://github.com/Zyphra/ZONOS3-Mini z && cd z && git checkout -q $ZONOS
+          git submodule update -q --init servers/ggml/ggml third_party/zyphra-textnorm
+      - uses: ilammy/msvc-dev-cmd@v1
+        with: { arch: x64 }
+      - uses: hendrikmuhs/ccache-action@v1.2
+        with: { key: voz-win-cpu }
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Compilar
+        shell: bash
+        run: |
+          cd z/servers/ggml
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGGML_VULKAN=OFF -DGGML_OPENMP=OFF -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          cmake --build build -j --target zonos3-server
+          d=../../../motor-voz; mkdir -p $d/alinhamento
+          find build -maxdepth 3 -name 'zonos3-server.exe' -exec cp {} $d/ \;
+          cp ../../LICENSE ../../NOTICE $d/; cp -r ../../third_party/licenses $d/licenses
+          h=../../assets/laci_heads
+          for l in en_us en_gb; do cp $h/zonos3_mini_heads.json $d/alinhamento/$l.json; done
+          cp $h/zonos3_mini_heads_fr.json $d/alinhamento/fr_fr.json; cp $h/zonos3_mini_heads_pt.json $d/alinhamento/pt_br.json; cp $h/zonos3_mini_heads_zh.json $d/alinhamento/cmn.json
+          for l in es de hi ja id ms ko ar bn ur ru it tr vi th tl pl nl ta te; do cp $h/zonos3_mini_heads_$l.json $d/alinhamento/$l.json; done
+      - &dlls
+        name: Bibliotecas do Visual C++ junto do programa
+        shell: pwsh
+        run: |
+          $d = (Get-ChildItem motor-* -Directory | Select-Object -First 1).FullName
+          Get-ChildItem "$env:VCToolsRedistDir\x64\Microsoft.VC*.CRT\*.dll" | Where-Object { $_.Name -match '^(msvcp140|msvcp140_1|msvcp140_2|vcruntime140|vcruntime140_1|msvcp140_atomic_wait|concrt140)\.dll$' } | Copy-Item -Destination $d
+          Get-ChildItem "$env:VCToolsRedistDir\x64\Microsoft.VC*.OpenMP\vcomp140.dll" | Copy-Item -Destination $d
+          $falta = @()
+          Get-ChildItem "$d\*.exe","$d\*.dll" | ForEach-Object {
+            $dep = (dumpbin /nologo /dependents $_.FullName) | Where-Object { $_ -match '^\s+\S+\.dll\s*$' } | ForEach-Object { $_.Trim() }
+            Write-Output "$($_.Name): $($dep -join ' ')"
+            foreach ($x in $dep) { if (-not (Test-Path "$d\$x") -and -not (Test-Path "C:\Windows\System32\$x") -and $x -notmatch '^(api|ext)-ms') { $falta += "$($_.Name) -> $x" } }
+          }
+          if ($falta) { Write-Error ("faltam: " + ($falta -join ', ')) }
+      - shell: bash
+        run: ./motor-voz/zonos3-server.exe 2>&1 | head -5; ls -la motor-voz; 7z a -tzip -mx9 motor-voz-win-x64.zip ./motor-voz/* > /dev/null; ls -la *.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: motor-voz, path: motor-voz-win-x64.zip, compression-level: 0 }
+
+  whisper:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - shell: bash
+        run: git clone -q --depth 1 -b $WHISPER https://github.com/ggml-org/whisper.cpp w && git -C w log -1 --format=%H
+      - uses: ilammy/msvc-dev-cmd@v1
+        with: { arch: x64 }
+      - id: vk
+        uses: actions/cache@v4
+        with: { path: 'C:\VulkanSDK\1.4.313.2', key: vulkan-sdk-1.4.313.2 }
+      - if: steps.vk.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $v = "1.4.313.2"
+          curl.exe -sSL -o VulkanSDK.exe "https://sdk.lunarg.com/sdk/download/$v/windows/vulkansdk-windows-X64-$v.exe"
+          .\VulkanSDK.exe --accept-licenses --default-answer --confirm-command install | Out-Null
+      - shell: pwsh
+        run: |
+          echo "VULKAN_SDK=C:\VulkanSDK\1.4.313.2" >> $env:GITHUB_ENV
+          echo "C:\VulkanSDK\1.4.313.2\Bin" >> $env:GITHUB_PATH
+      - uses: hendrikmuhs/ccache-action@v1.2
+        with: { key: whisper-win }
+      - name: Compilar
+        shell: bash
+        run: |
+          cd w
+          # cada placa é uma biblioteca separada: sem Vulkan no computador, o programa abre igual e usa o processador
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON -DGGML_BACKEND_DL=ON -DGGML_VULKAN=ON -DGGML_OPENMP=OFF -DGGML_NATIVE=OFF -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          cmake --build build -j --target whisper-cli ggml-cpu ggml-vulkan
+          mkdir -p ../motor-whisper; cp build/bin/*.dll build/bin/whisper-cli.exe ../motor-whisper/; cp LICENSE ../motor-whisper/; ls -la ../motor-whisper
+      - *dlls
+      - name: Testa
+        shell: bash
+        run: |
+          curl -sSfL -o m.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin
+          ./motor-whisper/whisper-cli.exe -m m.bin -f w/samples/jfk.wav -l auto -ojf -of s -pp -ml 1 -sow 2>&1 | tail -15; head -c 900 s.json
+          7z a -tzip -mx9 motor-whisper-win-x64.zip ./motor-whisper/* > /dev/null; ls -la *.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: motor-whisper, path: motor-whisper-win-x64.zip, compression-level: 0 }
+
+  llama:
+    runs-on: windows-latest
+    steps:
+      - uses: ilammy/msvc-dev-cmd@v1
+        with: { arch: x64 }
+      - shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          n=llama-$LLAMA-bin-win-vulkan-x64.zip
+          curl -sSfLO https://github.com/ggml-org/llama.cpp/releases/download/$LLAMA/$n
+          d=$(gh api repos/ggml-org/llama.cpp/releases/tags/$LLAMA --jq ".assets[]|select(.name==\"$n\").digest"); echo "oficial $d"; s=$(sha256sum $n | cut -d' ' -f1); echo "baixado $s"; [ "$d" = "sha256:$s" ]
+          mkdir t motor-traducao && 7z x -ot $n > /dev/null && f=$(find t -name llama-server.exe | head -1) && b=$(dirname "$f") && ls -la "$b"
+          cp "$b"/*.dll "$b"/llama-server.exe motor-traducao/; curl -sSfL -o motor-traducao/LICENSE https://raw.githubusercontent.com/ggml-org/llama.cpp/$LLAMA/LICENSE
+      - *dlls
+      - shell: bash
+        run: ./motor-traducao/llama-server.exe --version 2>&1 | tail -4; 7z a -tzip -mx9 motor-traducao-win-x64.zip ./motor-traducao/* > /dev/null; ls -la *.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: motor-traducao, path: motor-traducao-win-x64.zip, compression-level: 0 }
+
+  modelos:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: |
+          pip install -q onnx huggingface_hub numpy && python ferramentas/prepara_modelos.py m
+          mv m/ficha.json m/tratamento-ficha.json
+          curl -sSfL https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2 | tar xj
+          p=$(ls -d sherpa-onnx-nemo-parakeet*); cp $p/{encoder,decoder,joiner}.int8.onnx $p/tokens.txt m/; ls -la m
+      - uses: actions/upload-artifact@v4
+        with: { name: modelos-finais, path: m, compression-level: 0 }
+
+  publica:
+    needs: [voz, whisper, llama, modelos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: a }
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          mkdir s; find a -type f -exec cp {} s/ \;; cd s; sha256sum * | tee SHA256SUMS.txt; ls -l
+          gh release delete componentes-1 -y --cleanup-tag 2>/dev/null || true
+          cat > /tmp/n.md <<'F'
+          Peças que o FG Estúdio de Áudio baixa sozinho quando precisa. Não é o programa: o instalador está na versão mais recente.
+
+          * `motor-voz`: servidor de voz do ZONOS3 Mini, da Zyphra (licença MIT), compilado a partir do código oficial.
+          * `motor-whisper`: whisper.cpp (MIT), compilado a partir do código oficial.
+          * `motor-traducao`: llama.cpp (MIT), do pacote oficial.
+          * `limpeza` : MossFormer2 SE 48K, da Alibaba (Apache 2.0). `regenera-ouvido` e `regenera-voz`: UniPASE (Apache 2.0). Pesos em 16 bits.
+          * `encoder`, `decoder`, `joiner`, `tokens`: Parakeet TDT 0.6B v3, da NVIDIA (CC BY 4.0), em 8 bits, conversão do projeto sherpa-onnx.
+          F
+          sed -i 's/^          //' /tmp/n.md
+          gh release create componentes-1 * --repo $GITHUB_REPOSITORY --target $GITHUB_SHA --prerelease --title "Componentes 1" --notes-file /tmp/n.md
