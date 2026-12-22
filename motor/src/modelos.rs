@@ -351,7 +351,7 @@ pub struct Achado {
 }
 /// O que a licença diz sobre uso comercial.
 pub fn licenca_comercial(l: &str) -> Option<bool> {
-    let l = l.to_lowercase();
+    let l = l.to_lowercase().replace(' ', "-");
     if l.contains("-nc") || l.contains("noncommercial") || l.contains("non-commercial") || l.contains("research") || l == "cc-by-nc-4.0" {
         return Some(false);
     }
