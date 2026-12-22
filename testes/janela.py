@@ -53,12 +53,12 @@ def ficha(p):
 
 
 def md5_quadros(p, n=None):
-    o = subprocess.run([str(FF), "-v", "error", "-i", str(p), "-map", "0:v:0", "-f", "framemd5", "-"], capture_output=True, text=True).stdout
+    o = subprocess.run([str(FF), "-v", "error", "-i", str(p), "-map", "0:v:0", "-f", "framemd5", "-"], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
     return [l.split(",")[-1].strip() for l in o.splitlines() if l and not l.startswith("#")]
 
 
 def lufs(p):
-    o = subprocess.run([str(FF), "-hide_banner", "-i", str(p), "-map", "0:a:0", "-af", "ebur128=peak=true", "-f", "null", "-"], capture_output=True, text=True).stderr
+    o = subprocess.run([str(FF), "-hide_banner", "-i", str(p), "-map", "0:a:0", "-af", "ebur128=peak=true", "-f", "null", "-"], capture_output=True, text=True, encoding="utf-8", errors="replace").stderr
     return float(re.findall(r"I:\s+(-?[\d.]+) LUFS", o)[-1]), float(re.findall(r"Peak:\s+(-?[\d.]+) dBFS", o)[-1])
 
 
@@ -116,7 +116,7 @@ try:
                     raise SystemExit(f"o programa fechou sozinho: {p.returncode}")
         else:
             print("sem ligação com a janela:", str(motivo)[:600], flush=True)
-            print(subprocess.run(["powershell", "-c", "Get-CimInstance Win32_Process | ? { $_.Name -match 'webview2|Estudio' } | % { $_.Name + ' ' + $_.CommandLine.Substring(0, [Math]::Min(700, $_.CommandLine.Length)) }; Get-NetTCPConnection -State Listen | ? LocalPort -eq 9222"], capture_output=True, text=True).stdout[:6000], flush=True)
+            print(subprocess.run(["powershell", "-c", "Get-CimInstance Win32_Process | ? { $_.Name -match 'webview2|Estudio' } | % { $_.Name + ' ' + $_.CommandLine.Substring(0, [Math]::Min(700, $_.CommandLine.Length)) }; Get-NetTCPConnection -State Listen | ? LocalPort -eq 9222"], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout[:6000], flush=True)
             from PIL import ImageGrab
             ImageGrab.grab().save(telas / "area-de-trabalho.png")
             raise SystemExit("sem janela")
@@ -317,7 +317,7 @@ except BaseException:
 finally:
     time.sleep(1)
     p.terminate(); time.sleep(3)
-    viv = subprocess.run(["tasklist"], capture_output=True, text=True).stdout
+    viv = subprocess.run(["tasklist"], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
     ok("nada fica rodando depois de fechar", not re.search(r"zonos3-server|llama-server|whisper-cli", viv))
     json.dump(R, open(telas / "resultado.json", "w"), ensure_ascii=False, indent=1)
 print("\nFALHAS:", falhas or "nenhuma")

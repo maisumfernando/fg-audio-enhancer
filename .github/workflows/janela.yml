@@ -2,7 +2,7 @@
 name: Janela
 on:
   workflow_dispatch:
-  push: { branches: [main], paths: ["testes/**", ".github/workflows/janela.yml"] }
+  push: { branches: [main], paths: ["testes/so-janela.txt"] }
 permissions: { contents: write, actions: read }
 concurrency: { group: janela, cancel-in-progress: true }
 jobs:

@@ -2,7 +2,7 @@
 name: Programa
 on:
   workflow_dispatch:
-    inputs: { testes: { description: "o que testar", default: "som cortes exporta demo dub modelos" } }
+    inputs: { testes: { description: "o que testar", default: "som cortes exporta demo dub modelos site" } }
   push: { branches: [main], paths: ["app/**", "motor/**", "ui/**", "modelos/**", "Cargo.*", ".github/workflows/programa.yml", "LICENCAS-DE-TERCEIROS.md"] }
 permissions: { contents: write, actions: read }
 concurrency: { group: programa, cancel-in-progress: true }
