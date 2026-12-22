@@ -152,7 +152,7 @@ impl Projeto {
     pub fn canais(&self) -> usize { self.nc }
 
     /// Abre o arquivo e trata. `redes` só é chamada se ainda não houver resultado guardado.
-    pub fn prepara(p: &Path, trabalho: &Path, padrao: &Edicao, redes: impl FnOnce() -> Result<std::sync::Arc<Redes>>, cancela: &AtomicBool, mut prog: impl FnMut(Etapa, f32)) -> Result<Self> {
+    pub fn prepara(p: &Path, trabalho: &Path, padrao: &Edicao, redes: impl FnOnce() -> Result<std::sync::Arc<Redes>>, cancela: &AtomicBool, bruta: &dyn Fn(Vec<f32>), mut prog: impl FnMut(Etapa, f32)) -> Result<Self> {
         let info = midia::examina(p)?;
         let dir = trabalho.join(chave(p));
         if dir.join("pronto.json").exists() {
@@ -162,14 +162,14 @@ impl Projeto {
             }
         }
         std::fs::create_dir_all(&dir).with_context(|| format!("sem_espaco: {}", dir.display()))?;
-        let r = Self::trata(info, &dir, padrao, redes, cancela, &mut prog);
+        let r = Self::trata(info, &dir, padrao, redes, cancela, bruta, &mut prog);
         if r.is_err() {
             let _ = std::fs::remove_dir_all(&dir);
         }
         r
     }
 
-    fn trata(info: Info, dir: &Path, padrao: &Edicao, redes: impl FnOnce() -> Result<std::sync::Arc<Redes>>, cancela: &AtomicBool, prog: &mut impl FnMut(Etapa, f32)) -> Result<Self> {
+    fn trata(info: Info, dir: &Path, padrao: &Edicao, redes: impl FnOnce() -> Result<std::sync::Arc<Redes>>, cancela: &AtomicBool, bruta: &dyn Fn(Vec<f32>), prog: &mut impl FnMut(Etapa, f32)) -> Result<Self> {
         let confere = || if cancela.load(Relaxed) { bail!("cancelado") } else { Ok(()) };
         // a faixa com mais canais úteis costuma ser a principal; por padrão, a primeira
         let ch = info.faixas[0].canais.clamp(1, 2);
@@ -204,6 +204,8 @@ impl Projeto {
         let nc = canais.len();
         let mono: Vec<f32> = if nc == 1 { canais[0].clone() } else { canais[0].iter().zip(&canais[1]).map(|(a, b)| (a + b) * 0.5).collect() };
         confere()?;
+        // a tela mostra a onda crua sendo limpa enquanto o trabalho anda
+        bruta((0..1200).map(|i| mono[i * n / 1200..((i + 1) * n / 1200).max(i * n / 1200 + 1).min(n)].iter().step_by((n / 1200 / 512).max(1)).fold(0f32, |a, v| a.max(v.abs()))).collect());
 
         prog(Etapa::Limpando, 0.0);
         let redes = redes()?;
@@ -273,7 +275,11 @@ impl Projeto {
             est: gv("estudio.raw", &est)?,
             sons: sons.iter().enumerate().map(|(i, c)| gv(&format!("sons{i}.raw"), c)).collect::<Result<_>>()?,
             rui: rui.iter().enumerate().map(|(i, c)| gv(&format!("ruido{i}.raw"), c)).collect::<Result<_>>()?,
-            mus: (0..nc).map(|_| gv("musica.raw", &zero)).collect::<Result<_>>()?,
+            mus: {
+                // grava uma vez só: o Windows não deixa reescrever um arquivo que já está aberto na memória
+                gv("musica.raw", &zero)?;
+                (0..nc).map(|_| Camada::abre(&dir.join("musica.raw"))).collect::<Result<_>>()?
+            },
             nivel,
             resp,
             eventos,
@@ -357,7 +363,8 @@ impl Projeto {
     pub fn cortes(&self) -> Vec<(f64, f64)> { self.cortes.read().clone() }
     pub fn recalcula_cortes(&self) {
         let e = self.ed.read();
-        *self.cortes.write() = cortes::calcula(&e.itens, &e.palavras, &e.regras, self.duracao());
+        let prot: Vec<(f64, f64)> = e.zonas.iter().filter(|z| z.modo != ModoZona::Mudo).map(|z| (z.ini, z.fim)).collect();
+        *self.cortes.write() = cortes::calcula(&e.itens, &e.palavras, &e.regras, self.duracao(), &prot);
     }
     pub fn mede(&self) -> f64 {
         let (aj, z) = { let e = self.ed.read(); (e.ajustes.clone(), e.zonas.clone()) };

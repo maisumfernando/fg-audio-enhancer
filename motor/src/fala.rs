@@ -104,7 +104,6 @@ impl Transcritor {
             return Ok(vec![]);
         }
         let (m, t) = self.tracos(x);
-        if std::env::var("FG_DEBUG").is_ok() { std::fs::write("/tmp/m.raw", unsafe { std::slice::from_raw_parts(m.as_ptr() as *const u8, m.len() * 4) }).unwrap(); std::fs::write("/tmp/x.raw", unsafe { std::slice::from_raw_parts(x.as_ptr() as *const u8, x.len() * 4) }).unwrap(); }
         let r = self.enc.roda(vec![("audio_signal", Ent::F(vec![1, self.n_mel as i64, t as i64], m)), ("length", Ent::I(vec![1], vec![t as i64]))])?;
         let (d, tt) = (r[0].forma[1], r[0].forma[2]);
         let n = (r[1].i[0] as usize).min(tt);
@@ -143,7 +142,6 @@ impl Transcritor {
             q += du;
         }
         let mut v: Vec<Palavra> = vec![];
-        if std::env::var("FG_DEBUG").is_ok() { eprintln!("{:?}", fs.iter().map(|x| (x.0, x.1, x.2)).collect::<Vec<_>>()); }
         for (f, q, du, p) in fs {
             let s = &self.fichas[f];
             if s.starts_with('<') && s.ends_with('>') && s.len() > 2 {

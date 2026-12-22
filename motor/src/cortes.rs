@@ -131,6 +131,10 @@ fn sons_soltos(voz: &[f32], pal: &[Palavra], sens: f32) -> Vec<(f64, f64, bool)>
 }
 
 pub fn sugere(voz: &[f32], pal: &[Palavra], r: &Regras) -> Vec<Item> {
+    // sem as palavras, fala e hesitação seriam a mesma coisa
+    if pal.is_empty() {
+        return vec![];
+    }
     let mut v: Vec<Item> = vec![];
     let n = pal.len();
     let w: Vec<String> = pal.iter().map(|p| norma(&p.txt)).collect();
@@ -290,7 +294,8 @@ fn lcs(a: &[String], b: &[String]) -> usize {
 }
 
 /// Transforma os itens ligados na lista final de cortes, com as folgas e sem encostar no que fica.
-pub fn calcula(itens: &[Item], pal: &[Palavra], r: &Regras, dur: f64) -> Vec<(f64, f64)> {
+/// `protege`: trechos que a pessoa mandou manter (um bipe no meio do silêncio, por exemplo).
+pub fn calcula(itens: &[Item], pal: &[Palavra], r: &Regras, dur: f64, protege: &[(f64, f64)]) -> Vec<(f64, f64)> {
     let ativos: Vec<&Item> = itens.iter().filter(|i| i.ativo).collect();
     let mut fora = vec![false; pal.len()];
     for i in &ativos {
@@ -301,6 +306,7 @@ pub fn calcula(itens: &[Item], pal: &[Palavra], r: &Regras, dur: f64) -> Vec<(f6
     // o que fica: palavras mantidas e sons soltos que não foram marcados
     let mut ilhas: Vec<(f64, f64)> = pal.iter().zip(&fora).filter(|x| !x.1).map(|x| (x.0.ini, x.0.fim)).collect();
     ilhas.extend(itens.iter().filter(|i| !i.ativo && matches!(i.motivo, Motivo::Hesitacao | Motivo::Respiro)).map(|i| (i.ini, i.fim)));
+    ilhas.extend(protege);
     ilhas.sort_by(|a, b| a.0.total_cmp(&b.0));
     let mut c: Vec<(f64, f64)> = vec![];
     let mut ant = 0.0f64;
@@ -410,7 +416,7 @@ mod testes {
         // três tentativas: só a última fica
         let (x, p) = monta("Hoje eu vou mostrar como |0.6 hoje eu vou mostrar como instalar |0.6 hoje eu vou mostrar como instalar a impressora.");
         let it = sugere(&x, &p, &Regras::default());
-        let c = calcula(&it, &p, &Regras::default(), x.len() as f64 / 48000.0);
+        let c = calcula(&it, &p, &Regras::default(), x.len() as f64 / 48000.0, &[]);
         let fica: Vec<&str> = p.iter().filter(|q| !c.iter().any(|k| q.ini >= k.0 - 0.01 && q.fim <= k.1 + 0.01)).map(|q| q.txt.as_str()).collect();
         assert_eq!(fica.join(" "), "hoje eu vou mostrar como instalar a impressora.");
     }
@@ -426,7 +432,7 @@ mod testes {
         let (x, p) = monta("Liga a televisão |1.5 e espera um pouco");
         let (r, dur) = (Regras::default(), x.len() as f64 / 48000.0);
         let it = sugere(&x, &p, &r);
-        let c = calcula(&it, &p, &r, dur);
+        let c = calcula(&it, &p, &r, dur, &[]);
         let k = c.iter().find(|k| k.0 > p[2].fim && k.1 < p[3].ini).unwrap();
         assert!((k.0 - p[2].fim - r.folga_depois).abs() < 1e-6 && (p[3].ini - k.1 - r.folga_antes).abs() < 1e-6);
         let f = restante(&c, 0.0, dur);

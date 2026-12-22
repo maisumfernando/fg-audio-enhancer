@@ -306,7 +306,9 @@ pub fn sobe_voz(v: &Voz, dir: &Path, cancela: &AtomicBool) -> Result<Servidor> {
     Servidor::sobe(
         |p| {
             let mut c = comando(&v.exe);
-            c.arg(&v.modelo).args(["--host", "127.0.0.1", "--port", &p.to_string(), "--cpu", "--batch", "2"]);
+            c.arg(&v.modelo).args(["--host", "127.0.0.1", "--port", &p.to_string(), "--cpu", "--batch", "1", "--zac-threads", "1", "--stream-decode-default", "whole"]);
+            // uma fala por vez, sem aquecimento: abre em um segundo e não disputa núcleos consigo mesmo
+            c.env("ZONOS3_NO_WARMUP", "1").env("ZAC_THREADS", crate::rede::nucleos().min(8).to_string());
             c.env("ZONOS3_FFMPEG", crate::midia::ferramenta("ffmpeg"));
             for i in IDIOMAS {
                 let f = v.cabecas.join(format!("{}.json", i.voz));

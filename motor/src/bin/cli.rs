@@ -51,7 +51,7 @@ fn main() -> Result<()> {
             for f in arqs {
                 let t = std::time::Instant::now();
                 let r = redes.clone();
-                let p = projeto::Projeto::prepara(&f, &trab, &Default::default(), move || Ok(r), &AtomicBool::new(false), |_, _| {})?;
+                let p = projeto::Projeto::prepara(&f, &trab, &Default::default(), move || Ok(r), &AtomicBool::new(false), &|_| {}, |_, _| {})?;
                 let dt = t.elapsed().as_secs_f64();
                 ts += dt;
                 ds += p.duracao();
@@ -74,7 +74,7 @@ fn main() -> Result<()> {
         Some("trata") => {
             let m = a[1].clone();
             let t = std::time::Instant::now();
-            let p = projeto::Projeto::prepara(Path::new(&a[2]), &std::env::temp_dir().join("fg-trata"), &Default::default(), move || Ok(std::sync::Arc::new(projeto::Redes::abre(Path::new(&m))?)), &AtomicBool::new(false), |e, x| eprint!("\r{e:?} {:3.0}%   ", x * 100.0))?;
+            let p = projeto::Projeto::prepara(Path::new(&a[2]), &std::env::temp_dir().join("fg-trata"), &Default::default(), move || Ok(std::sync::Arc::new(projeto::Redes::abre(Path::new(&m))?)), &AtomicBool::new(false), &|_| {}, |e, x| eprint!("\r{e:?} {:3.0}%   ", x * 100.0))?;
             eprintln!("\n{:#?}\n{:.1}s para {:.1}s de áudio", p.diag, t.elapsed().as_secs_f32(), p.duracao());
             println!("sons: {:?}", p.eventos);
             let s = Path::new(&a[3]);

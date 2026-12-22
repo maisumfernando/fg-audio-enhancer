@@ -254,6 +254,10 @@ fn arquivo(ap: &App, m: &Modelo, ext: &str) -> Result<PathBuf> {
 
 fn transcreve(ap: &App, p: &Projeto, idioma: &str, cancela: &AtomicBool, av: &mut Aviso) -> Result<()> {
     let id = escolhido(ap, Funcao::Transcricao, &ap.cfg.lock().transcricao.clone())?;
+    // idioma que o modelo escolhido não entende: usa um que entenda, sem mudar a preferência da pessoa
+    let l2 = idioma.get(..2).unwrap_or("");
+    let sabe = |m: &Modelo| m.idiomas.is_empty() || l2.is_empty() || l2 == "au" || m.idiomas.iter().any(|i| i == l2);
+    let id = if ap.central.acha(&id).map(|m| sabe(&m)).unwrap_or(true) { id } else { ap.central.catalogo().itens.iter().find(|m| m.funcao == Funcao::Transcricao && sabe(m)).map(|m| m.id.clone()).unwrap_or(id) };
     let m = garante(ap, &id, cancela, av)?;
     av.diz("transcrevendo", 0.0);
     // a voz só limpa mantém todas as consoantes; é melhor para reconhecer do que a regenerada
@@ -297,7 +301,7 @@ fn faz(ap: &Arc<App>, h: &AppHandle, t: &Tarefa, cancela: &AtomicBool, av: &mut 
                 let r = match r2 { Some(r) => r, None => Arc::new(Redes::abre(&dir)?) };
                 novo = Some(r.clone());
                 Ok(r)
-            }, cancela, |e, x| {
+            }, cancela, &|v| { let _ = h.emit("bruta", json!({ "arq": arq, "picos": v })); }, |e, x| {
                 // cada etapa ocupa um pedaço da barra proporcional ao tempo que leva
                 let (a, b, n) = match e { Etapa::Lendo => (0.0, 0.04, "lendo"), Etapa::Limpando => (0.04, 0.36, "limpando"), Etapa::Regenerando => (0.36, 0.90, "regenerando"), Etapa::Separando => (0.90, 0.98, "separando"), Etapa::Medindo => (0.98, 1.0, "medindo") };
                 av.diz(n, a + (b - a) * x);

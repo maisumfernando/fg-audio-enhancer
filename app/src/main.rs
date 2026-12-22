@@ -184,12 +184,14 @@ fn onda(ap: Ap, id: u32, qual: String, de: f64, ate: f64, colunas: usize) -> R<t
 }
 
 #[tauri::command]
-fn ajusta(ap: Ap, id: u32, ajustes: Ajustes, zonas: Vec<Zona>) -> R<()> {
-    ap.proj(id).map_err(e)?.edita(|x| {
+fn ajusta(ap: Ap, id: u32, ajustes: Ajustes, zonas: Vec<Zona>) -> R<Value> {
+    let p = ap.proj(id).map_err(e)?;
+    p.edita(|x| {
         x.ajustes = ajustes;
         x.zonas = zonas;
     });
-    Ok(())
+    p.recalcula_cortes();
+    Ok(json!(p.cortes()))
 }
 #[tauri::command]
 fn partes(ap: Ap, id: u32, partes: Vec<Parte>) -> R<()> {
