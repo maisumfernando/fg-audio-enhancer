@@ -62,6 +62,11 @@ print("video de teste", D, flush=True)
 
 amb = {**os.environ, "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS": "--remote-debugging-port=9222 --remote-allow-origins=*", "FG_DADOS": str(T / "dados")}
 exe = prog / "FG-Estudio-de-Audio.exe"
+# com direitos de administrador (como no GitHub), o WebView2 só aceita a porta de depuração por política da máquina
+import winreg
+for raiz in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+    k = winreg.CreateKey(raiz, r"Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments")
+    winreg.SetValueEx(k, exe.name, 0, winreg.REG_SZ, "--remote-debugging-port=9222 --remote-allow-origins=*")
 p = subprocess.Popen([str(exe)], env=amb)
 
 try:
