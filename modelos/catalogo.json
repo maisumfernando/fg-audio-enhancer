@@ -1,1 +1,262 @@
-{"versao":0,"itens":[]}
+{
+ "versao": 1,
+ "itens": [
+  {
+   "id": "tratamento-fg-1",
+   "funcao": "tratamento",
+   "nome": "FG Voz 1",
+   "autor": "MossFormer2 (Alibaba) + UniPASE",
+   "licenca": "Apache 2.0",
+   "comercial": true,
+   "pagina": "https://github.com/maisumfernando/fg-audio-enhancer/blob/main/LICENCAS-DE-TERCEIROS.md",
+   "adaptador": "fg-1",
+   "padrao": true,
+   "essencial": true,
+   "arquivos": [
+    {
+     "nome": "limpeza.onnx",
+     "url": "https://github.com/maisumfernando/fg-audio-enhancer/releases/download/componentes-1/limpeza.onnx",
+     "sha256": "9f500c51b463e1be3c75df1da8eaf20cdfee525bee58264df4232c1c026d49d7",
+     "bytes": 118965668
+    },
+    {
+     "nome": "regenera-ouvido.onnx",
+     "url": "https://github.com/maisumfernando/fg-audio-enhancer/releases/download/componentes-1/regenera-ouvido.onnx",
+     "sha256": "d06d76e80b04bbeefd3a39f10b794d9b92e475fc3c4b14edbc23737f1ae6c9b3",
+     "bytes": 861046259
+    },
+    {
+     "nome": "regenera-voz.onnx",
+     "url": "https://github.com/maisumfernando/fg-audio-enhancer/releases/download/componentes-1/regenera-voz.onnx",
+     "sha256": "e22e21e0a6ff49214fa711636931b7978e217b5ae56de92c3469a142da35843d",
+     "bytes": 227557375
+    }
+   ]
+  },
+  {
+   "id": "transcricao-parakeet",
+   "funcao": "transcricao",
+   "nome": "Parakeet TDT 0.6B v3",
+   "autor": "NVIDIA",
+   "licenca": "CC BY 4.0",
+   "comercial": true,
+   "pagina": "https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3",
+   "adaptador": "parakeet",
+   "padrao": true,
+   "idiomas": [
+    "bg",
+    "hr",
+    "cs",
+    "da",
+    "nl",
+    "en",
+    "et",
+    "fi",
+    "fr",
+    "de",
+    "el",
+    "hu",
+    "it",
+    "lv",
+    "lt",
+    "mt",
+    "pl",
+    "pt",
+    "ro",
+    "sk",
+    "sl",
+    "es",
+    "sv",
+    "ru",
+    "uk"
+   ],
+   "arquivos": [
+    {
+     "nome": "encoder.int8.onnx",
+     "url": "https://github.com/maisumfernando/fg-audio-enhancer/releases/download/componentes-1/encoder.int8.onnx",
+     "sha256": "269c3819b33395c9a85b68afa6378d76cb52ccb2f38cb9e657285c23e0a1ebe8",
+     "bytes": 653312901
+    },
+    {
+     "nome": "decoder.int8.onnx",
+     "url": "https://github.com/maisumfernando/fg-audio-enhancer/releases/download/componentes-1/decoder.int8.onnx",
+     "sha256": "0222a86147299d4dee90edf95b6d13827edb42ad8b7c9cf0b2582f030937c0b5",
+     "bytes": 11845274
+    },
+    {
+     "nome": "joiner.int8.onnx",
+     "url": "https://github.com/maisumfernando/fg-audio-enhancer/releases/download/componentes-1/joiner.int8.onnx",
+     "sha256": "cbd02f3696e9944970111fb439d9c3fd365a80374565f13f2b9c7007d253fc98",
+     "bytes": 6355277
+    },
+    {
+     "nome": "tokens.txt",
+     "url": "https://github.com/maisumfernando/fg-audio-enhancer/releases/download/componentes-1/tokens.txt",
+     "sha256": "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d",
+     "bytes": 93939
+    }
+   ]
+  },
+  {
+   "id": "transcricao-whisper",
+   "funcao": "transcricao",
+   "nome": "Whisper large v3 turbo",
+   "autor": "OpenAI",
+   "licenca": "MIT",
+   "comercial": true,
+   "pagina": "https://huggingface.co/openai/whisper-large-v3-turbo",
+   "adaptador": "whisper",
+   "precisa": [
+    "motor-whisper"
+   ],
+   "arquivos": [
+    {
+     "nome": "ggml-large-v3-turbo-q5_0.bin",
+     "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3-turbo-q5_0.bin",
+     "sha256": "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2",
+     "bytes": 574041195
+    }
+   ]
+  },
+  {
+   "id": "traducao-gemma4-e4b",
+   "funcao": "traducao",
+   "nome": "Gemma 4 E4B",
+   "autor": "Google",
+   "licenca": "Apache 2.0",
+   "comercial": true,
+   "pagina": "https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf",
+   "adaptador": "gguf",
+   "padrao": true,
+   "precisa": [
+    "motor-traducao"
+   ],
+   "arquivos": [
+    {
+     "nome": "gemma-4-E4B_q4_0-it.gguf",
+     "url": "https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf/resolve/4b4a2c1d584be7264f87aac328a1bc739ce81b6c/gemma-4-E4B_q4_0-it.gguf",
+     "sha256": "676c35070db6dbe52f93e9c864ee0fba4eddea94b9c875d9cb10daff453fbaee",
+     "bytes": 5154941280
+    }
+   ]
+  },
+  {
+   "id": "traducao-gemma4-12b",
+   "funcao": "traducao",
+   "nome": "Gemma 4 12B",
+   "autor": "Google",
+   "licenca": "Apache 2.0",
+   "comercial": true,
+   "pagina": "https://huggingface.co/google/gemma-4-12B-it-qat-q4_0-gguf",
+   "adaptador": "gguf",
+   "precisa": [
+    "motor-traducao"
+   ],
+   "arquivos": [
+    {
+     "nome": "gemma-4-12b-it-qat-q4_0.gguf",
+     "url": "https://huggingface.co/google/gemma-4-12B-it-qat-q4_0-gguf/resolve/29d097773436b69ff9feafd636ab4cf873786537/gemma-4-12b-it-qat-q4_0.gguf",
+     "sha256": "93567e57a8fe10b23569b9d9ec38cd005deedf71e29477c421a4b83f418a538b",
+     "bytes": 6975879296
+    }
+   ]
+  },
+  {
+   "id": "voz-zonos3-mini",
+   "funcao": "voz",
+   "nome": "ZONOS3 Mini",
+   "autor": "Zyphra",
+   "licenca": "Apache 2.0",
+   "comercial": true,
+   "pagina": "https://huggingface.co/Zyphra/ZONOS3-Mini",
+   "adaptador": "zonos",
+   "padrao": true,
+   "precisa": [
+    "motor-voz"
+   ],
+   "arquivos": [
+    {
+     "nome": "backbone-ptq.gguf",
+     "url": "https://huggingface.co/Zyphra/ZONOS3-Mini/resolve/8843977b1f3340c2bd8d7082692809ad5189e33c/gguf/backbone-ptq.gguf",
+     "sha256": "66fceb6d73a8c30bde80249e4112bb308380ab7f3384fa11c8e4048115e4ceec",
+     "bytes": 663150624
+    },
+    {
+     "nome": "zac-keep2.gguf",
+     "url": "https://huggingface.co/Zyphra/ZONOS3-Mini/resolve/8843977b1f3340c2bd8d7082692809ad5189e33c/gguf/zac-keep2.gguf",
+     "sha256": "834e5b70b88294afc3c702a478487e0664dcc6b574c16fc6167d72444aabeafd",
+     "bytes": 452325440
+    },
+    {
+     "nome": "spk-encoder.gguf",
+     "url": "https://huggingface.co/Zyphra/ZONOS3-Mini/resolve/8843977b1f3340c2bd8d7082692809ad5189e33c/gguf/spk-encoder.gguf",
+     "sha256": "9539f340b70be246005403b9c254732e180e85e0b3c57fb1973f0d6bc6c59bdc",
+     "bytes": 45385728
+    },
+    {
+     "nome": "steer.gguf",
+     "url": "https://huggingface.co/Zyphra/ZONOS3-Mini/resolve/8843977b1f3340c2bd8d7082692809ad5189e33c/gguf/steer.gguf",
+     "sha256": "6e8e3f86e89a09801ce083b9286f43263ec696acfaff72e25aca537aa9efa90c",
+     "bytes": 204960
+    }
+   ]
+  },
+  {
+   "id": "motor-voz",
+   "funcao": "motor",
+   "nome": "Servidor de voz ZONOS3",
+   "autor": "Zyphra",
+   "licenca": "MIT",
+   "comercial": true,
+   "pagina": "https://github.com/Zyphra/ZONOS3-Mini",
+   "adaptador": "motor",
+   "arquivos": [
+    {
+     "nome": "motor-voz-win-x64.zip",
+     "url": "https://github.com/maisumfernando/fg-audio-enhancer/releases/download/componentes-1/motor-voz-win-x64.zip",
+     "sha256": "82327576a62576f6e9e722db375ff89d4dc46efe473d774c74ad7c6d7606bde1",
+     "bytes": 11515256,
+     "abre": "zip"
+    }
+   ]
+  },
+  {
+   "id": "motor-whisper",
+   "funcao": "motor",
+   "nome": "whisper.cpp",
+   "autor": "ggml-org",
+   "licenca": "MIT",
+   "comercial": true,
+   "pagina": "https://github.com/ggml-org/whisper.cpp",
+   "adaptador": "motor",
+   "arquivos": [
+    {
+     "nome": "motor-whisper-win-x64.zip",
+     "url": "https://github.com/maisumfernando/fg-audio-enhancer/releases/download/componentes-1/motor-whisper-win-x64.zip",
+     "sha256": "305b737b6817bcb6e6a25b2f1cc90a0cfe50c4ee392b97ccaa3a03d5d1f76756",
+     "bytes": 13374318,
+     "abre": "zip"
+    }
+   ]
+  },
+  {
+   "id": "motor-traducao",
+   "funcao": "motor",
+   "nome": "llama.cpp",
+   "autor": "ggml-org",
+   "licenca": "MIT",
+   "comercial": true,
+   "pagina": "https://github.com/ggml-org/llama.cpp",
+   "adaptador": "motor",
+   "arquivos": [
+    {
+     "nome": "motor-traducao-win-x64.zip",
+     "url": "https://github.com/maisumfernando/fg-audio-enhancer/releases/download/componentes-1/motor-traducao-win-x64.zip",
+     "sha256": "9e76593e49ba6dc1288298c273fe75a380888b432df34ede1b4c07e124cf24be",
+     "bytes": 24656445,
+     "abre": "zip"
+    }
+   ]
+  }
+ ]
+}
