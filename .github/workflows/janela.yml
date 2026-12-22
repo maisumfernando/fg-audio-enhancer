@@ -1,0 +1,40 @@
+# Repete só o teste da janela, com o instalador mais recente já compilado.
+name: Janela
+on:
+  workflow_dispatch:
+  push: { branches: [main], paths: ["testes/**", ".github/workflows/janela.yml"] }
+permissions: { contents: write, actions: read }
+concurrency: { group: janela, cancel-in-progress: true }
+jobs:
+  testa:
+    runs-on: windows-latest
+    timeout-minutes: 110
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalador mais recente
+        shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh run download $(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=instalador&per_page=1" --jq '.artifacts[0].workflow_run.id') -n instalador -D inst; ls -la inst; sha256sum inst/*
+      - uses: actions/download-artifact@v4
+        with: { name: dados, path: dados, run-id: 51074549890, github-token: "${{ github.token }}" }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q playwright pillow numpy
+      - name: Instala como uma pessoa instalaria
+        shell: pwsh
+        run: |
+          Start-Process -Wait -FilePath (Get-ChildItem inst\*.exe).FullName -ArgumentList '/S'
+          $p = "$env:LOCALAPPDATA\FG Estudio de Audio"; Get-ChildItem $p -Recurse | Select-Object Length,FullName | Format-Table -AutoSize | Out-String -Width 200
+          echo "PROG=$p" >> $env:GITHUB_ENV
+      - name: Testa a janela
+        shell: bash
+        run: python -u testes/janela.py "$PROG" dados telas $(cat testes/quais.txt)
+      - if: always()
+        name: Guarda as telas para conferência
+        shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          [ -d telas ] || exit 0
+          mkdir /tmp/t && cp -r telas/* /tmp/t/ && cd /tmp/t && find . -size +8M -delete
+          git init -q -b telas && git config user.name Claude && git config user.email noreply@anthropic.com && git add -A && git commit -qm "Telas do teste ${{ github.run_id }}"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}" telas

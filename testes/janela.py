@@ -69,10 +69,17 @@ try:
         for _ in range(90):
             try:
                 b = pw.chromium.connect_over_cdp("http://127.0.0.1:9222"); break
-            except Exception:
+            except Exception as x:
+                motivo = x
                 time.sleep(1)
                 if p.poll() is not None:
                     raise SystemExit(f"o programa fechou sozinho: {p.returncode}")
+        else:
+            print("sem ligação com a janela:", str(motivo)[:600], flush=True)
+            print(subprocess.run(["powershell", "-c", "Get-CimInstance Win32_Process | ? { $_.Name -match 'webview2|Estudio' } | % { $_.Name + ' ' + $_.CommandLine.Substring(0, [Math]::Min(700, $_.CommandLine.Length)) }; Get-NetTCPConnection -State Listen | ? LocalPort -eq 9222"], capture_output=True, text=True).stdout[:6000], flush=True)
+            from PIL import ImageGrab
+            ImageGrab.grab().save(telas / "area-de-trabalho.png")
+            raise SystemExit("sem janela")
         pg = b.contexts[0].pages[0]
         erros = []
         pg.on("pageerror", lambda e: erros.append(str(e)))
