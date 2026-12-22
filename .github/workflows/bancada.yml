@@ -1,0 +1,70 @@
+name: Bancada de modelos
+on:
+  workflow_dispatch:
+    inputs:
+      modelos: { description: "lista JSON", default: '["mossformer2","restore"]' }
+  push:
+    branches: [bancada]
+    paths: ["bancada/**", ".github/workflows/bancada.yml"]
+permissions: { contents: read }
+jobs:
+  dados:
+    runs-on: ubuntu-latest
+    outputs: { modelos: "${{ steps.l.outputs.m }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - id: l
+        run: echo "m=$(jq -c . bancada/modelos.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: sudo apt-get install -y -qq ffmpeg && pip install -q numpy scipy soundfile pyroomacoustics
+      - run: python bancada/dados.py dados && rm -rf dados/_bruto && du -sh dados
+      - uses: actions/upload-artifact@v4
+        with: { name: dados, path: dados, retention-days: 14 }
+  modelo:
+    needs: dados
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      matrix: { m: "${{ fromJson(needs.dados.outputs.modelos) }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: dados, path: dados }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - name: Dependências
+        run: |
+          sudo apt-get install -y -qq ffmpeg
+          pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+          pip install -q numpy scipy soundfile onnxruntime huggingface_hub git+https://github.com/TigreGotico/audiosronnx
+          case "${{ matrix.m }}" in
+            *dfn3*) curl -sSfL -o /tmp/deep-filter https://github.com/Rikorose/DeepFilterNet/releases/download/v0.5.6/deep-filter-0.5.6-x86_64-unknown-linux-musl && chmod +x /tmp/deep-filter;;
+            *vibr*) pip install -q git+https://github.com/ferdy252/vibr.git;;
+            *resemble*) pip install -q --no-deps resemble-enhance && pip install -q resampy omegaconf rich tqdm librosa pandas matplotlib celluloid tabulate ptflops;;
+          esac
+      - run: cd bancada && python modelos.py "${{ matrix.m }}" ../dados "../saidas/${{ matrix.m }}"
+      - uses: actions/upload-artifact@v4
+        with: { name: "saida-${{ matrix.m }}", path: saidas, retention-days: 14 }
+  notas:
+    needs: modelo
+    if: ${{ !cancelled() && needs.dados.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: dados, path: dados }
+      - uses: actions/download-artifact@v4
+        with: { pattern: "saida-*", path: saidas, merge-multiple: true }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: |
+          sudo apt-get install -y -qq ffmpeg
+          pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+          pip install -q numpy scipy soundfile pesq pystoi pyworld pandas tabulate onnxruntime distillmos sherpa-onnx webrtcvad-wheels librosa && pip install -q --no-deps resemblyzer
+          curl -sSfL -o /tmp/dnsmos.onnx https://github.com/microsoft/DNS-Challenge/raw/master/DNSMOS/DNSMOS/sig_bak_ovr.onnx
+          mkdir -p /tmp/parakeet && curl -sSfL https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2 | tar xj -C /tmp/parakeet
+      - run: python bancada/notas.py dados saidas notas
+      - uses: actions/upload-artifact@v4
+        with: { name: notas, path: notas, retention-days: 30 }

@@ -1,0 +1,7 @@
+dados/
+saidas/
+notas/
+node_modules/
+target/
+__pycache__/
+*.log
