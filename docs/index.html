@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FG Estúdio de Áudio</title>
+<meta name="description" content="Programa gratuito para Windows que tira o ruído, recupera a voz, corta pausas e erros e dubla vídeos com a sua voz. Tudo no seu computador.">
+<meta property="og:title" content="FG Estúdio de Áudio">
+<meta property="og:description" content="Tira o ruído, recupera a voz, corta pausas e dubla vídeos com a sua voz. Gratuito e no seu computador.">
+<meta property="og:image" content="https://maisumfernando.github.io/fg-audio-enhancer/assets/previa.jpg">
+<link rel="icon" href="assets/marca.svg" type="image/svg+xml">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<a class="pular" href="#recursos">Ir para o conteúdo</a>
+<header>
+  <a class="marca" href="./"><img src="assets/marca.svg" width="32" height="32" alt="">FG Estúdio de Áudio</a>
+  <nav aria-label="Seções"><a href="#recursos">Recursos</a><a href="#instalar">Instalar</a><a href="https://github.com/maisumfernando/fg-audio-enhancer">Código</a></nav>
+</header>
+<main>
+<section class="abre">
+  <div class="fala">
+    <h1>O ventilador some. A sua voz fica.</h1>
+    <div>
+      <p>Programa gratuito para Windows que limpa o som dos seus vídeos, corta pausas e erros e dubla para outros idiomas com o timbre da sua voz. Nada sai do seu computador.</p>
+      <p class="acoes"><a class="botao" href="https://github.com/maisumfernando/fg-audio-enhancer/releases/latest">Baixar para Windows</a></p>
+    </div>
+  </div>
+  <div class="prova">
+    <div class="onda" id="onda"><canvas aria-hidden="true"></canvas>
+      <input id="divisa" type="range" min="0" max="1000" value="420" aria-label="Ponto em que o tratamento começa">
+    </div>
+    <div class="comando"><button class="botao" id="tocar">Ouvir a diferença</button><p id="estado" aria-live="polite">Arraste a linha para escolher onde o tratamento começa.</p></div>
+  </div>
+</section>
+
+<section id="recursos">
+  <article>
+    <div><h2>O som já sai bom sem mexer em nada</h2><p>Solte o arquivo e espere. O programa tira ventilador, ar-condicionado, trânsito, chiado e eco da sala, e devolve o corpo da voz para ela não ficar fina nem metálica.</p><p>Quer ajustar? Há graves, brilho, compressão e volume final. E dá para manter só o que interessa, como o bipe de uma impressora no meio de um tutorial.</p></div>
+    <figure><img src="assets/telas/som.webp" width="1380" height="880" alt="Tela do som, com o vídeo, os controles e a onda tratada" loading="lazy"></figure>
+  </article>
+  <article class="inv">
+    <div><h2>Corte o vídeo lendo o texto</h2><p>A fala vira texto, com o tempo de cada palavra. Silêncios, respirações, muletas, repetições e frases recomeçadas aparecem marcados, e você decide o que sai.</p><p>A imagem não perde qualidade: os quadros são copiados do arquivo original, sem recompressão. Exporte inteiro ou só um pedaço.</p></div>
+    <figure><img src="assets/telas/cortes.webp" width="1380" height="880" alt="Tela de cortes, com a transcrição e os trechos marcados" loading="lazy"></figure>
+  </article>
+  <article>
+    <div><h2>O mesmo vídeo em outros idiomas, com a sua voz</h2><p>Marque os idiomas que quiser e vá fazer outra coisa. Eles são traduzidos e falados um depois do outro, no tempo do vídeo, e saem como áudio, como vídeo ou como um arquivo só com todas as faixas.</p><p>Cada frase pode ser ouvida, corrigida e gerada de novo.</p></div>
+    <figure><img src="assets/telas/dublagem.webp" width="1380" height="880" alt="Tela de dublagem, com as falas originais e traduzidas" loading="lazy"></figure>
+  </article>
+</section>
+
+<section class="idiomas">
+  <h2>Dublagem em 24 idiomas</h2>
+  <p class="lista">English, British English, español, français, Deutsch, हिन्दी, 中文, 日本語, 한국어, Bahasa Indonesia, Bahasa Melayu, العربية, বাংলা, اردو, Русский, Italiano, Türkçe, Tiếng Việt, ไทย, Filipino, Polski, Nederlands, தமிழ், తెలుగు.</p>
+  <p>A tradução é automática e pode errar. Confira os textos antes de publicar, ainda mais em um idioma que você não fala.</p>
+</section>
+
+<section class="fatos">
+  <h2>Pode usar em vídeo monetizado</h2>
+  <p>Todos os modelos de inteligência artificial do catálogo têm licença que permite uso comercial. A <a href="https://github.com/maisumfernando/fg-audio-enhancer/blob/main/LICENCAS-DE-TERCEIROS.md">lista completa</a> diz quem fez cada um e qual é a licença.</p>
+  <p>Modelos novos são procurados e baixados dentro do próprio programa, com a licença ao lado do nome.</p>
+</section>
+
+<section id="instalar">
+  <h2>Instalar</h2>
+  <ol>
+    <li><strong>Baixe o instalador</strong> na <a href="https://github.com/maisumfernando/fg-audio-enhancer/releases/latest">página de versões</a>. Ele não pede senha de administrador.</li>
+    <li><strong>Abra o arquivo.</strong> O Windows pode mostrar "O Windows protegeu o computador", porque o programa não tem assinatura digital paga. Clique em "Mais informações" e em "Executar assim mesmo". Antes, você pode comparar o SHA-256 do arquivo com o da página de versões.</li>
+    <li><strong>Solte um vídeo.</strong> Na primeira vez, o programa baixa os modelos de som. Os de transcrição e dublagem só são baixados quando você usa.</li>
+  </ol>
+  <dl>
+    <div><dt>Windows</dt><dd>10 ou 11, de 64 bits</dd></div>
+    <div><dt>Memória</dt><dd>8 GB para o som; 16 GB para dublar</dd></div>
+    <div><dt>Disco</dt><dd>3 GB para o som e a transcrição; 10 GB com a dublagem</dd></div>
+    <div><dt>Placa de vídeo</dt><dd>Não precisa. Ajuda na tradução</dd></div>
+  </dl>
+</section>
+
+<section class="limites">
+  <h2>O que ele não faz</h2>
+  <p>Não separa duas pessoas falando ao mesmo tempo. Não mexe nos lábios do vídeo dublado. E, em gravação muito ruim, a voz recuperada pode trocar uma sílaba: ouça uma vez antes de publicar.</p>
+</section>
+
+<section class="pix">
+  <img src="assets/pix.svg" width="190" height="190" alt="Código QR do Pix para a chave fjgs@outlook.com">
+  <div><h2>É de graça</h2><p>Se ele melhorou os seus vídeos, você pode apoiar o canal Fernando Godinho com um Pix de qualquer valor. Nada muda se você preferir não doar.</p><p class="chave"><code id="chave">fjgs@outlook.com</code><button class="botao leve" id="copiar">Copiar a chave</button></p></div>
+</section>
+</main>
+<footer><p>Código aberto, licença <a href="https://github.com/maisumfernando/fg-audio-enhancer/blob/main/LICENSE">Apache 2.0</a>. Criado por <a href="https://www.youtube.com/results?search_query=Fernando+Godinho">Fernando Godinho</a> com ajuda de inteligência artificial. O projeto não aceita colaboradores externos.</p><p>Veja também o <a href="https://maisumfernando.github.io/fg-launcher/">FG Launcher</a>, para Google TV. Demonstração de som: gravação de domínio público do LibriVox, com ruído de ventilador acrescentado.</p></footer>
+<script src="site.js"></script>
+</body>
+</html>

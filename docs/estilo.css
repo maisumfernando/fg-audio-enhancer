@@ -1,0 +1,49 @@
+@font-face{font-family:"RH Display";src:url(assets/fontes/red-hat-display.woff2) format("woff2");font-weight:300 900;font-display:swap}
+@font-face{font-family:"RH Text";src:url(assets/fontes/red-hat-text.woff2) format("woff2");font-weight:300 700;font-display:swap}
+:root{color-scheme:dark;--fundo:#231c1b;--fundo2:#1a1413;--painel:#332a28;--linha:#4a3e3b;--texto:#f5ede5;--fraco:#c2b3a9;--voz:#f3c77a;--sobre:#2b1d08;--ruido:#8f7c79;--lado:clamp(20px,5.5vw,96px)}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:90px}
+body{margin:0;background:var(--fundo);color:var(--texto);font:430 clamp(17px,1.15vw,20px)/1.55 "RH Text",system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+h1,h2{font-family:"RH Display",system-ui,sans-serif;font-weight:700;letter-spacing:-.03em;line-height:1.04;margin:0;text-wrap:balance}
+h1{font-size:clamp(44px,6.4vw,108px);letter-spacing:-.045em;line-height:.96}
+h2{font-size:clamp(30px,3.3vw,54px)}
+p{margin:0;max-width:60ch;color:var(--fraco);text-wrap:pretty}
+a{color:var(--voz);text-underline-offset:.2em}
+img{display:block;max-width:100%;height:auto}
+button{font:inherit;cursor:pointer}figure{margin:0}
+:focus-visible{outline:2px solid var(--voz);outline-offset:4px}
+.pular{position:absolute;left:-999px}.pular:focus{left:16px;top:12px;z-index:30;background:var(--voz);color:var(--sobre);padding:10px 16px;border-radius:10px}
+header{position:sticky;top:0;z-index:8;display:flex;justify-content:space-between;align-items:center;gap:20px;padding:14px var(--lado);background:color-mix(in srgb,var(--fundo) 92%,transparent)}
+.marca{display:flex;align-items:center;gap:11px;font:700 19px "RH Display";letter-spacing:-.015em;color:var(--texto);text-decoration:none}
+nav{display:flex;gap:clamp(14px,2vw,30px)}nav a{color:var(--texto);text-decoration:none;font-weight:550}nav a:hover{color:var(--voz)}
+.botao{display:inline-flex;align-items:center;justify-content:center;min-height:52px;padding:0 26px;border:0;border-radius:12px;background:var(--voz);color:var(--sobre);font-weight:650;text-decoration:none;white-space:nowrap}
+.botao:hover{background:#ffdb9b}.botao.leve{background:var(--painel);color:var(--texto)}.botao.leve:hover{background:var(--linha)}
+
+.abre{padding:clamp(28px,6vh,80px) 0 0}
+.fala{padding:0 var(--lado);display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:28px clamp(30px,6vw,110px);align-items:end}
+.acoes{margin-top:26px}
+.prova{margin-top:clamp(34px,6vh,70px)}
+.onda{position:relative;height:clamp(220px,38vh,420px);background:var(--fundo2)}
+.onda canvas{position:absolute;inset:0;width:100%;height:100%}
+.onda input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize}
+.onda:has(input:focus-visible){outline:2px solid var(--voz);outline-offset:-2px}
+.comando{display:flex;flex-wrap:wrap;align-items:center;gap:14px 24px;padding:20px var(--lado) 0}
+
+#recursos{padding:clamp(90px,16vh,190px) 0 0;display:grid;gap:clamp(90px,17vh,200px)}
+article{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.7fr);gap:clamp(28px,5vw,90px);align-items:center;padding-left:var(--lado)}
+article img{border-radius:16px 0 0 16px;width:100%}
+article.inv{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);padding:0 var(--lado) 0 0}article.inv figure{order:-1}article.inv img{border-radius:0 16px 16px 0}
+article h2+p{margin-top:22px}article p+p{margin-top:14px}
+section:not(.abre,#recursos){padding:clamp(80px,14vh,170px) var(--lado) 0}
+section h2+p{margin-top:20px}section p+p{margin-top:14px}
+.idiomas .lista{max-width:none;font:600 clamp(21px,2.3vw,38px)/1.42 "RH Display","Nirmala UI","Microsoft YaHei","Yu Gothic","Malgun Gothic",system-ui,sans-serif;letter-spacing:-.015em;color:var(--voz)}
+#instalar ol{margin:30px 0 0;padding:0;list-style:none;counter-reset:p;display:grid;gap:22px;max-width:920px}
+#instalar li{counter-increment:p;display:block;position:relative;padding-left:58px;color:var(--fraco)}#instalar li strong{color:var(--texto)}
+#instalar li::before{content:counter(p);position:absolute;left:0;top:-7px;font:700 38px/1.1 "RH Display";color:var(--voz)}
+#instalar dl{margin:46px 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:22px 40px;border-top:1px solid var(--linha);padding-top:26px}
+dt{color:var(--fraco);font-size:.88em}dd{margin:2px 0 0;font-weight:600}
+.pix{display:flex;gap:clamp(26px,5vw,70px);align-items:center;flex-wrap:wrap}.pix img{background:#fff;padding:12px;border-radius:16px}
+.pix div{flex:1 1 320px}.chave{display:flex;flex-wrap:wrap;align-items:center;gap:16px;margin-top:22px!important}.chave code{font:600 20px "RH Text";color:var(--texto)}
+footer{margin-top:clamp(80px,14vh,160px);padding:34px var(--lado) 46px;background:var(--fundo2);font-size:15px;display:grid;gap:10px}footer p{max-width:100ch}
+@media(max-width:860px){.fala,article,article.inv{grid-template-columns:minmax(0,1fr)}article,article.inv{padding:0 var(--lado)}article.inv figure{order:0}article img,article.inv img{border-radius:12px}.marca{font-size:16px}nav a:first-child{display:none}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
