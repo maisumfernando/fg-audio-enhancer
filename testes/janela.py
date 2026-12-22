@@ -17,6 +17,23 @@ FF, FP = prog / "ferramentas/ffmpeg.exe", prog / "ferramentas/ffprobe.exe"
 R, falhas = {}, []
 
 
+class Dois:
+    """escreve na saída e no registro que vai junto com as telas"""
+    def __init__(self, a): self.a, self.b = a, open(telas / "registro.txt", "w", encoding="utf-8")
+    def write(self, t): self.a.write(t); self.b.write(t); self.b.flush()
+    def flush(self): self.a.flush()
+    def reconfigure(self, **k): pass
+
+
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+sys.stdout = Dois(sys.stdout)
+
+
+def manda():
+    if os.environ.get("GH_TOKEN"):
+        subprocess.run([r"C:\Program Files\Git\bin\bash.exe", "testes/manda.sh", str(telas)], capture_output=True)
+
+
 def ok(nome, cond, extra=""):
     print(("OK    " if cond else "FALHA ") + nome, extra, flush=True)
     R[nome] = [bool(cond), str(extra)]
@@ -149,6 +166,7 @@ try:
         pos = pg.inner_text(".rel strong"); foto("tocando"); pg.keyboard.press("Space")
         print("posição depois de 4 s:", pos, "(o Windows do GitHub não tem placa de som)", flush=True)
 
+        manda()
         # ------------------------------------------------ transcrição e cortes
         if "cortes" in quais or "dub" in quais:
             pg.click("text=Cortes"); time.sleep(1); foto("cortes-antes")
@@ -167,6 +185,7 @@ try:
             C = inv("abre", {"id": 1})["cortes"]; w = E["palavras"][5]; ok("corta pelo texto", any(x <= w["ini"] + .02 and y >= w["fim"] - .02 for x, y in C))
             foto("cortado")
 
+        manda()
         # ------------------------------------------------ exportação
         if "exporta" in quais:
             orig = md5_quadros(video)
@@ -195,6 +214,7 @@ try:
             ok("mkv cortado", v and v[0]["estado"] == "pronto", v and (v[0]["erro"] or ficha(SAI / "mkv.mkv")))
             inv("remove", {"id": 2}); pg.click("nav .item >> nth=0"); time.sleep(1)
 
+        manda()
         # ------------------------------------------------ demonstração do site
         if "demo" in quais:
             lim = sorted(glob.glob(str(dados / "**/limpo/pt_*__limpo.wav"), recursive=True)); print(lim)
@@ -209,6 +229,7 @@ try:
                 inv("remove", {"id": i})
             pg.click("nav .item >> nth=0"); time.sleep(1)
 
+        manda()
         # ------------------------------------------------ modelos
         if "modelos" in quais:
             pg.click('[title="Modelos de IA"]'); time.sleep(2); foto("modelos")
@@ -219,6 +240,7 @@ try:
             for t, n in (("Configurações", "configuracoes"), ("Apoiar o projeto", "apoio")):
                 pg.click(f'[title="{t}"]'); time.sleep(1); foto(n); pg.keyboard.press("Escape"); time.sleep(.4)
 
+        manda()
         # ------------------------------------------------ dublagem
         if "dub" in quais:
             pg.click("text=Dublagem"); time.sleep(1); foto("dub-antes")

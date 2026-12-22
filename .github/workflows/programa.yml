@@ -72,13 +72,10 @@ jobs:
           echo "PROG=$p" >> $env:GITHUB_ENV
       - name: Testa a janela
         shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
         run: python -u testes/janela.py "$PROG" dados telas ${{ github.event.inputs.testes || 'som cortes exporta demo dub modelos' }}
       - if: always()
         name: Guarda as telas para conferência
         shell: bash
         env: { GH_TOKEN: "${{ github.token }}" }
-        run: |
-          [ -d telas ] || exit 0
-          mkdir /tmp/t && cp -r telas/* /tmp/t/ && cd /tmp/t && find . -size +8M -delete
-          git init -q -b telas && git config user.name Claude && git config user.email noreply@anthropic.com && git add -A && git commit -qm "Telas do teste ${{ github.run_id }}"
-          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}" telas
+        run: "[ -d telas ] && bash testes/manda.sh telas"

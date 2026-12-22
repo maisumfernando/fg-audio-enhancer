@@ -70,6 +70,35 @@ fn main() -> Result<()> {
             }
             println!("RTF {:.3}", ts / ds);
         }
+        // calibra <modelos> <pasta> <saída>: a troca pela voz real com vários limites
+        Some("calibra") => {
+            use fg_motor::{dsp::*, fusao, separa::por_trechos};
+            let r = projeto::Redes::abre(Path::new(&a[1]))?;
+            let mut arqs: Vec<_> = std::fs::read_dir(&a[2])?.filter_map(|e| e.ok()).map(|e| e.path()).collect();
+            arqs.sort();
+            for f in arqs {
+                let x = le(&f)?;
+                let g = lin((-22.0 - percentil(&envelope_db(&x, 4800), 92.0)).clamp(-12.0, 40.0)).min(0.97 / x.iter().fold(1e-6f32, |a, v| a.max(v.abs())));
+                let x: Vec<f32> = x.iter().map(|v| v * g).collect();
+                let nat = por_trechos(&x, 480000, 48000, |t| r.moss.trecho(t), |_| Ok(()))?;
+                let mut ger = reamostra(&r.reg.tudo(&reamostra(&x, 48000, 16000), |_| Ok(()))?, 16000, 48000);
+                ger.resize(x.len(), 0.0);
+                let u = fusao::funde(&nat, &ger, &x);
+                let at: Vec<f32> = u.dif.iter().cloned().filter(|v| *v > 0.0).collect();
+                let nome = f.file_name().unwrap();
+                let mut l = format!("{:34} dif p50 {:4.1} p75 {:4.1} p90 {:4.1} p97 {:4.1} |", nome.to_string_lossy(), percentil(&at, 50.0), percentil(&at, 75.0), percentil(&at, 90.0), percentil(&at, 97.0));
+                for lim in [99.0f32, 5.0, 6.0, 7.0, 8.0, 10.0] {
+                    let (o, q) = fusao::confere(&u.voz, &u.estudio, &u.dif, lim);
+                    l += &format!(" {lim}: {:.0}%", q * 100.0);
+                    let d = Path::new(&a[3]).join(format!("seg{lim:02.0}"));
+                    std::fs::create_dir_all(&d)?;
+                    let mut w = midia::Gravador::audio(&d.join(nome), 1, midia::Formato::Wav32f, 0, 48000, None)?;
+                    w.escreve(&o.iter().map(|v| v / g).collect::<Vec<_>>())?;
+                    w.termina()?;
+                }
+                println!("{l}");
+            }
+        }
         // trata <modelos> <entrada> <saída>: tudo no automático
         Some("trata") => {
             let m = a[1].clone();

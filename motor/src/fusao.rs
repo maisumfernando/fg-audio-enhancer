@@ -13,6 +13,8 @@ const SR: f32 = 48000.0;
 const CORTE: f32 = 7300.0;
 
 pub struct Fusao {
+    /// desacordo entre as duas vozes, a cada 256 amostras
+    pub dif: Vec<f32>,
     pub voz: Vec<f32>,
     pub estudio: Vec<f32>,
     pub diag: Diagnostico,
@@ -99,6 +101,40 @@ fn esculpe(a: &Q, pa: &[Vec<f32>], pb: &[Vec<f32>], res: f32, piso: f32, teto: f
         .collect()
 }
 
+/// Diferença de articulação entre a voz real e a regenerada, em dB por quadro de 256 amostras.
+/// Compara o desenho do espectro (o que distingue uma sílaba de outra), sem olhar volume nem timbre.
+fn desacordo(pa: &[Vec<f32>], pb: &[Vec<f32>], res: f32) -> Vec<f32> {
+    let erb = |f: f32| 21.4 * (1.0 + 0.00437 * f).log10();
+    let (e0, e1) = (erb(180.0), erb(6500.0));
+    const B: usize = 18;
+    let lim: Vec<usize> = (0..=B).map(|i| ((10f32.powf((e0 + (e1 - e0) * i as f32 / B as f32) / 21.4) - 1.0) / 0.00437 / res).round() as usize).collect();
+    let faixas = |p: &[Vec<f32>]| -> Vec<[f32; B]> {
+        let v: Vec<[f32; B]> = p.par_iter().map(|l| std::array::from_fn(|b| l[lim[b]..lim[b + 1].max(lim[b] + 1)].iter().sum::<f32>() / (lim[b + 1] - lim[b]).max(1) as f32)).collect();
+        let t = v.len();
+        (0..t).into_par_iter().map(|i| { let (a, z) = (i.saturating_sub(3), (i + 4).min(t)); std::array::from_fn(|b| v[a..z].iter().map(|q| q[b]).sum::<f32>() / (z - a) as f32) }).collect()
+    };
+    let (fa, fb) = (faixas(pa), faixas(pb));
+    let niv = |f: &[[f32; B]]| -> Vec<f32> { f.iter().map(|q| 10.0 * (q.iter().sum::<f32>() + 1e-12).log10()).collect() };
+    let (na, nb) = (niv(&fa), niv(&fb));
+    let (ta, tb) = (percentil(&na, 95.0), percentil(&nb, 95.0));
+    let (pisoa, pisob) = (10f32.powf((ta - 48.0) / 10.0) / B as f32, 10f32.powf((tb - 48.0) / 10.0) / B as f32);
+    let (mut d, mut w) = (vec![0f32; fa.len()], vec![0f32; fa.len()]);
+    for i in 0..fa.len() {
+        if na[i] < ta - 24.0 && nb[i] < tb - 24.0 {
+            continue;
+        }
+        let l: [f32; B] = std::array::from_fn(|b| 10.0 * ((fa[i][b] + pisoa) / (fb[i][b] + pisob)).log10());
+        let m = l.iter().sum::<f32>() / B as f32;
+        d[i] = (l.iter().map(|v| (v - m) * (v - m)).sum::<f32>() / B as f32).sqrt();
+        w[i] = 1.0;
+    }
+    // média em ±110 ms, o tamanho de uma sílaba
+    let r = 21;
+    let ac = |v: &[f32]| { let mut c = vec![0f32; v.len() + 1]; for i in 0..v.len() { c[i + 1] = c[i] + v[i]; } c };
+    let (cd, cw) = (ac(&d), ac(&w));
+    (0..d.len()).map(|i| { let (a, b) = (i.saturating_sub(r), (i + r + 1).min(d.len())); let q = cw[b] - cw[a]; if q > 6.0 { (cd[b] - cd[a]) / q } else { 0.0 } }).collect()
+}
+
 /// `nat`: voz limpa; `ger`: voz regenerada; `x`: gravação original. Todas em 48 kHz e alinhadas no começo.
 pub fn funde(nat: &[f32], ger: &[f32], x: &[f32]) -> Fusao {
     let n = nat.len();
@@ -117,6 +153,7 @@ pub fn funde(nat: &[f32], ger: &[f32], x: &[f32]) -> Fusao {
     let g2: Vec<f32> = h.iter().map(|v| 10f32.powf(v / 10.0)).collect();
     pb.par_iter_mut().for_each(|l| l.iter_mut().zip(&g2).for_each(|(v, g)| *v *= g));
 
+    let dif = desacordo(&pa, &pb, res);
     let voz = st.sintetiza(&esculpe(&a, &pa, &pb, res, -18.0, 3.0), true, n);
     let funda = st.sintetiza(&esculpe(&a, &pa, &pb, res, -34.0, 6.0), true, n);
     drop((a, b, pa, pb));
@@ -143,7 +180,17 @@ pub fn funde(nat: &[f32], ger: &[f32], x: &[f32]) -> Fusao {
     drop((e, g, r, s));
 
     let diag = diagnostica(nat, &ger, x, &estudio);
-    Fusao { voz, estudio, diag }
+    Fusao { voz, estudio, diag, dif }
+}
+
+/// Onde a regenerada diz outra coisa, usa a voz real.
+pub fn confere(voz: &[f32], est: &[f32], dif: &[f32], lim: f32) -> (Vec<f32>, f32) {
+    let alvo: Vec<f32> = dif.iter().map(|d| ((d - lim) / 1.5).clamp(0.0, 1.0)).collect();
+    // sobe e desce em ~50 ms, para a troca não dar estalo
+    let t = alvo.len();
+    let m: Vec<f32> = (0..t).map(|i| { let (a, b) = (i.saturating_sub(5), (i + 6).min(t)); alvo[a..b].iter().sum::<f32>() / (b - a) as f32 }).collect();
+    let o = (0..est.len()).map(|i| { let q = i as f32 / 256.0; let k = (q as usize).min(t - 1); let w = m[k] + (m[(k + 1).min(t - 1)] - m[k]) * q.fract(); est[i] * (1.0 - w) + voz[i] * w }).collect();
+    (o, m.iter().sum::<f32>() / t.max(1) as f32)
 }
 
 fn diagnostica(nat: &[f32], ger: &[f32], x: &[f32], est: &[f32]) -> Diagnostico {

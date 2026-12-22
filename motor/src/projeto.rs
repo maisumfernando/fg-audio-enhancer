@@ -125,8 +125,8 @@ pub enum Etapa {
 
 /// Redes carregadas. Ficam na memória só enquanto há fila de tratamento.
 pub struct Redes {
-    moss: Moss,
-    reg: Regenera,
+    pub moss: Moss,
+    pub reg: Regenera,
 }
 impl Redes {
     pub fn abre(dir: &Path) -> Result<Self> {
