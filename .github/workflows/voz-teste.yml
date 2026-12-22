@@ -1,0 +1,46 @@
+name: Teste do motor de voz
+on:
+  workflow_dispatch:
+  push: { branches: [bancada], paths: [".github/workflows/voz-teste.yml", "bancada/voz/**"] }
+permissions: { contents: read, actions: read }
+concurrency: { group: voz-teste, cancel-in-progress: true }
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          git clone -q https://github.com/Zyphra/ZONOS3-Mini z && cd z && git checkout -q 77a3bafdeb2eb2b99d1c15d2bf3339b6062bfc74
+          git submodule update -q --init servers/ggml/ggml third_party/zyphra-textnorm
+      - uses: hendrikmuhs/ccache-action@v1.2
+        with: { key: voz-linux }
+      - uses: dtolnay/rust-toolchain@stable
+      - run: |
+          cd z/servers/ggml && cmake -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache > /dev/null && cmake --build build -j4 --target zonos3-server zonos3-cli 2>&1 | tail -2
+          mkdir -p /tmp/voz && find build -maxdepth 3 \( -name zonos3-server -o -name zonos3-cli \) -exec cp {} /tmp/voz/ \;
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: sudo apt-get install -y -qq ffmpeg > /dev/null; pip install -q huggingface_hub; bash bancada/voz/prepara.sh
+      - run: python -u bancada/voz/testa.py /tmp/voz/zonos3-server mod/gguf amostra.wav saida z
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: vozes-linux, path: saida, retention-days: 14 }
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: motor-voz-windows, path: voz, run-id: 51074436570, github-token: "${{ github.token }}" }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - shell: bash
+        run: choco install -y -r --no-progress ffmpeg > /dev/null; pip install -q huggingface_hub; bash bancada/voz/prepara.sh
+      - shell: bash
+        run: |
+          export ZONOS3_FFMPEG="$(which ffmpeg).exe"; ls -la "$ZONOS3_FFMPEG" || export ZONOS3_FFMPEG="$(cygpath -w "$(which ffmpeg)")"; echo "$ZONOS3_FFMPEG"
+          wmic cpu get name,numberofcores,numberoflogicalprocessors || true
+          time timeout 200 ./voz/zonos3-cli.exe mod/gguf/backbone-ptq.gguf --cpu --tts "Hello, this is a short test." a.wav --seed 1; echo "rc=$?"
+          time timeout 200 ./voz/zonos3-cli.exe mod/gguf/backbone-ptq.gguf --cpu --tts "Hello, this is a short test." b.wav --clone amostra.wav --seed 1; echo "rc=$?"
+          ls -la *.wav

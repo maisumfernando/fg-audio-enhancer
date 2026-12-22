@@ -21,7 +21,7 @@ T = {
     "pt_br": "A sua impressora está fazendo um barulho estranho? Neste vídeo, eu mostro como resolver em menos de cinco minutos, sem gastar nada.",
 }
 log = open(f"{saida}/servidor.log", "w")
-p = subprocess.Popen([exe, f"{mod}/backbone-ptq.gguf", "--port", "1919", "--cpu"], stdout=log, stderr=subprocess.STDOUT)
+p = subprocess.Popen([exe, f"{mod}/backbone-ptq.gguf", "--port", "1919", "--cpu"] + [x for l, f in ({"en_us": "zonos3_mini_heads.json"} | {os.path.basename(p).rsplit("_", 1)[1][:-5]: os.path.basename(p) for p in __import__("glob").glob(assets + "/assets/laci_heads/*_heads_*.json")}).items() for x in ("--laci-heads", f"{l}={assets}/assets/laci_heads/{f}")], stdout=log, stderr=subprocess.STDOUT)
 U = "http://127.0.0.1:1919"
 t0 = time.time()
 while time.time() - t0 < 120:
@@ -37,20 +37,25 @@ def gera(nome, corpo):
     t = time.time()
     r = urllib.request.Request(U + "/v2/generate", json.dumps(corpo).encode(), {"Content-Type": "application/json"})
     try:
-        b = urllib.request.urlopen(r, timeout=600).read()
+        b = urllib.request.urlopen(r, timeout=150).read()
     except urllib.error.HTTPError as e:
-        print(nome, "ERRO", e.code, e.read()[:400]); return
+        print(nome, "ERRO", e.code, e.read()[:400], flush=True); return
+    except Exception as e:
+        print(nome, "FALHOU", repr(e), flush=True); return
     open(f"{saida}/{nome}.wav", "wb").write(b)
     d = (len(b) - 44) / 2 / 44100
     print(f"{nome}: {d:.2f}s de áudio em {time.time()-t:.1f}s", flush=True)
 
 
 base = dict(stream=False, format="wav", seed=7, speaker_audio_base64=clip)
-for m in ("embedding", "reference"):
+for m in ("embedding",):
     for l, t in T.items():
         gera(f"{m}__{l}", dict(base, text=t, language=l, speaker_mode=m))
 # controle de ritmo: a mesma frase mais lenta e mais rápida
 for v in (10, 13, 16, 19, 22):
     gera(f"ritmo{v}__en_us", dict(base, text=T["en_us"], language="en_us", speaker_mode="embedding", condition_values={"speaking_rate": v}))
-p.terminate()
+for l in ("en_us", "es", "de"):
+    gera(f"laci__{l}", dict(base, text=T[l], language=l, speaker_mode="embedding", laci=True))
+p.kill()
+print(open(f"{saida}/servidor.log", errors="replace").read()[-3000:])
 json.dump(T, open(f"{saida}/textos.json", "w"), ensure_ascii=False, indent=1)
