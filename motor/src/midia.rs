@@ -241,7 +241,8 @@ impl Formato {
         }
     }
     fn args(self, kbps: u32) -> Vec<String> {
-        let k = format!("{kbps}k");
+        // o Opus não aceita mais que 256 kbps por canal, e nada se ganha acima disso
+        let k = format!("{}k", if self == Self::Opus { kbps.min(256) } else { kbps });
         let v: Vec<&str> = match self {
             Self::Mp3 => vec!["-c:a", "libmp3lame", "-b:a", &k, "-compression_level", "0", "-id3v2_version", "3"],
             Self::Wav16 => vec!["-c:a", "pcm_s16le"],

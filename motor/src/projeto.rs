@@ -200,6 +200,11 @@ impl Projeto {
                 c.iter_mut().for_each(|v| *v -= m);
             }
         }
+        // som que acaba antes da imagem ganha silêncio no fim, para os cortes não perderem os últimos quadros
+        let imagem = (info.duracao * SR as f64).round() as usize;
+        if info.video.is_some() && imagem > canais[0].len() {
+            canais.iter_mut().for_each(|c| c.resize(imagem, 0.0));
+        }
         let n = canais[0].len();
         let nc = canais.len();
         let mono: Vec<f32> = if nc == 1 { canais[0].clone() } else { canais[0].iter().zip(&canais[1]).map(|(a, b)| (a + b) * 0.5).collect() };

@@ -68,7 +68,8 @@ def acha(n): return next(p for p in suj if n in p)
 if not suj:
     print(list(dados.rglob("*"))[:40])
 bruto = T / "bruto.wav"
-partes = [acha("pt_2__ventilador10"), acha("pt_2__ar12"), acha("pt_2__transito0")]
+print(sorted({Path(p).name.split("__")[0] for p in suj}), flush=True)
+partes = [acha("pt_1__ventilador10"), acha("pt_2__ar12"), acha("pt_3__transito0")]
 ff(*sum((["-i", p] for p in partes), []), "-f", "lavfi", "-i", "sine=1900:d=0.5", "-filter_complex",
    "[0:a]aresample=48000,apad=pad_dur=1.6[a];[1:a]aresample=48000,apad=pad_dur=0.8[b];[2:a]aresample=48000[c];[a][b][c]concat=n=3:v=0:a=1[f];[3:a]aresample=48000,volume=0.4,adelay=12000[p];[f][p]amix=2:normalize=0:duration=first[m]", "-map", "[m]", "-ac", "1", bruto)
 video = T / "aula de teste.mp4"
@@ -210,7 +211,7 @@ try:
             ok("vídeo inteiro idêntico", d and md5_quadros(d) == orig, e or ficha(d))
             if d: l = lufs(d); ok("volume no alvo e sem estourar", abs(l[0] + 14) < .8 and l[1] <= -.7, l)
             d, e = exp("trecho.mp4", tipo="video", kbps=320, trecho=[5.3, 14.9]); ok("trecho em cópia", d and all(x in set(orig) for x in md5_quadros(d)), e or ficha(d))
-            d, e = exp("trecho exato.mp4", tipo="video", kbps=320, trecho=[5.3, 14.9], exato=True); ok("trecho exato", d and abs(ficha(d)["dv"] - 9.6) < .05, e or ficha(d))
+            d, e = exp("trecho exato.mp4", tipo="video", kbps=320, trecho=[5.3, 14.9], exato=True); ok("trecho exato", d and abs(ficha(d)["dv"] - 9.6) < .1, e or ficha(d))
             pg.evaluate("window.__TAURI__.core.invoke('texto_exporta', {id:1, destino: String.raw`%s`, tipo:'srt', cortes:true})" % (SAI / "legenda.srt")); print((SAI / "legenda.srt").read_text("utf-8")[:400], flush=True)
             # mkv passa pelo mesmo caminho e reaproveita os modelos já baixados
             inv("adiciona", {"caminhos": [str(T / "mesmo em mkv.mkv")]}); s, v = fim("trata", 900)

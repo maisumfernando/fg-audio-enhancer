@@ -108,9 +108,10 @@
   section { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--painel); border-radius: 12px; overflow: hidden; }
   .vazio { margin: auto; max-width: 420px; display: grid; justify-items: center; gap: 12px; text-align: center; padding: 20px; }
   .cab { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px 8px 14px; min-height: 50px; }
-  .busca { display: flex; align-items: center; gap: 8px; color: var(--fraco); min-width: 0; }
-  .busca input { background: none; border: 0; outline: 0; width: 170px; color: var(--texto); user-select: text; min-width: 60px; }
-  .acao { display: flex; gap: 6px; }
+  .busca { flex: 0 1 200px; display: flex; align-items: center; gap: 8px; color: var(--fraco); min-width: 0; }
+  .busca input { background: none; border: 0; outline: 0; width: 100%; color: var(--texto); user-select: text; min-width: 0; }
+  .acao { display: flex; gap: 6px; flex: none; }
+  .acao .b { white-space: nowrap; }
   .txt { flex: 1; overflow-y: auto; padding: 2px 16px 30px; cursor: text; font-size: 15.5px; line-height: 1.75; }
   .par { display: grid; grid-template-columns: 46px 1fr; gap: 6px; content-visibility: auto; contain-intrinsic-size: auto 80px; margin-bottom: 10px; }
   .h { color: var(--fraco); padding-top: 4px; }

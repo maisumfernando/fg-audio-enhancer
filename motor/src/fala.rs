@@ -331,7 +331,7 @@ pub fn vtt(f: &[Frase]) -> String {
 }
 /// Idioma provável pelo texto (palavras mais comuns e alfabeto).
 pub fn adivinha_idioma(v: &[Palavra]) -> String {
-    let t: Vec<String> = v.iter().take(1500).map(|p| p.txt.to_lowercase().chars().filter(|c| c.is_alphabetic()).collect()).collect();
+    let t: Vec<String> = v.iter().take(1500).map(|p| p.txt.to_lowercase().replace('’', "'").trim_matches(|c: char| !c.is_alphabetic()).to_string()).collect();
     let todo: String = t.concat();
     let conta = |f: &dyn Fn(char) -> bool| todo.chars().filter(|c| f(*c)).count() * 3 > todo.chars().count();
     for (l, f) in [("ja", (|c| ('\u{3040}'..='\u{30ff}').contains(&c)) as fn(char) -> bool), ("ko", |c| ('\u{ac00}'..='\u{d7af}').contains(&c)), ("zh", |c| ('\u{4e00}'..='\u{9fff}').contains(&c)), ("hi", |c| ('\u{0900}'..='\u{097f}').contains(&c)), ("ar", |c| ('\u{0600}'..='\u{06ff}').contains(&c)), ("ru", |c| ('\u{0400}'..='\u{04ff}').contains(&c)), ("el", |c| ('\u{0370}'..='\u{03ff}').contains(&c)), ("th", |c| ('\u{0e00}'..='\u{0e7f}').contains(&c))] {
@@ -339,18 +339,35 @@ pub fn adivinha_idioma(v: &[Palavra]) -> String {
             return l.into();
         }
     }
-    let l: [(&str, &[&str]); 9] = [
-        ("pt", &["não", "você", "uma", "com", "para", "os", "do", "da", "em", "isso", "é", "então", "ele", "mais", "um", "ao", "são", "muito"]),
-        ("es", &["el", "los", "una", "con", "para", "es", "y", "pero", "muy", "del", "las", "esto", "está", "más", "por", "lo", "hay"]),
-        ("en", &["the", "and", "is", "to", "of", "you", "that", "it", "this", "in", "for", "with", "are", "have"]),
-        ("fr", &["le", "les", "des", "est", "et", "vous", "une", "dans", "que", "pour", "pas", "ce", "sur", "avec"]),
-        ("de", &["der", "die", "das", "und", "ist", "nicht", "ein", "sie", "mit", "auf", "ich", "wir", "für", "auch"]),
-        ("it", &["il", "che", "di", "non", "una", "per", "sono", "con", "questo", "gli", "della", "è", "anche", "più"]),
-        ("nl", &["de", "het", "een", "en", "van", "niet", "dat", "ik", "je", "op", "met", "voor", "zijn"]),
-        ("pl", &["i", "w", "nie", "na", "to", "się", "z", "że", "jest", "do", "jak", "ale"]),
-        ("sv", &["och", "att", "det", "är", "en", "som", "på", "inte", "med", "för", "jag"]),
+    // as palavras mais comuns de cada idioma; as que existem em vários contam para todos, e as próprias desempatam
+    const L: &[(&str, &str)] = &[
+        ("pt", "que de a o e não do da em um para é com uma os no se na por mais as dos como mas foi ao ele das tem à seu sua ou ser quando muito há nos já está eu também só pelo pela até isso ela entre era depois sem mesmo aos ter seus quem nas me esse eles estão você tinha foram essa num nem suas meu às minha têm numa pelos elas havia seja qual será nós tenho lhe deles essas esses pelas este fosse dele então aqui vai vou gente porque são assim onde bem dar fazer certo coisa hoje aí né tá vídeo vocês dia ver muita todo toda"),
+        ("es", "de la que el en y a los se del las un por con no una su para es al lo como más o pero sus le ha me si sin sobre este ya entre cuando todo esta ser son dos también fue había era muy años hasta desde está mi porque qué sólo han yo hay vez puede todos así nos ni parte tiene él uno donde bien tiempo mismo ese ahora cada e vida otro después te otros aunque esa eso hace otra gobierno tan durante siempre día tanto ella tres sí dijo sido gran país según menos"),
+        ("en", "the of and to in is you that it he was for on are as with his they i at be this have from or one had by word but not what all were we when your can said there use an each which she do how their if will up other about out many then them these so some her would make like him into time has look two more go see no way could people my than first been who its now find long down day did get come made may"),
+        ("fr", "de la le et les des en un du une que est pour qui dans a par plus pas au sur ne se ce il sont mais comme ou si leur y dont elle avec être cette ont ses tout nous sa même aux fait lui on son entre sans aussi ces peut vous je tu quand très où c'est qu'il n'est d'un d'une j'ai ça alors"),
+        ("de", "der die und in den von zu das mit sich des auf für ist im dem nicht ein eine als auch es an werden aus er hat dass sie nach wird bei einer um am sind noch wie einem über einen so zum war haben nur oder aber vor zur bis mehr durch man sein wurde ich wir ihr was wenn kann schon hier dann"),
+        ("it", "di che è e la il un a per in una non sono mi con si lo ha da ho le ma ti cosa ci questo no come al io te se del bene o i qui più della hai tutto era mio gli anche quello dei nel alla molto fare solo cui delle sua perché suo quando dal fatto essere"),
+        ("nl", "de het een en van ik te dat die in is niet je zijn op aan met als voor had er maar om hem dan zou of wat mijn men dit zo door over ze zich bij ook tot heeft hebben deze naar kan geen nog wel moet zij worden meer uit"),
+        ("pl", "i w nie na z do to się że jest jak o co ale po tak za od go czy przez jego tylko być może już dla są tego jej który które mnie by kiedy bardzo ten ich też jeszcze mi ma"),
+        ("sv", "och i att det som en på är av för med den till inte har de ett om han men var jag sig från vi så kan när år säger hon under också efter eller nu sin där vid mot ska skulle kommer ut får finns vara hade alla andra mycket än här då"),
+        ("da", "og i at det er en til af på for med der de den ikke som har et jeg vi han var kan men om så fra sig hun skal være blev nu eller når bare ud mig hvad"),
+        ("ro", "și de a în la cu pe nu o că din să un mai este pentru care ce au fi se am dar ca sunt lui ei al ale prin după fost când aceasta acest până"),
+        ("cs", "a se v na je že to s z do i o k ve pro za by ale si po jako podle od jsem tak jeho které který jsou jen byl nebo už jak co aby"),
+        ("fi", "ja on ei se että hän oli en mutta ovat kun niin myös kuin joka ole sen tai mitä minä vain jos nyt sitä olla"),
+        ("hu", "a az és hogy nem is egy ez meg de csak már volt van azt mint el még ha ki vagy lesz ami én"),
+        ("hr", "i u je se na da za su od s kao ne o iz do koji što ali bi to biti koje nije ili samo ako bio"),
     ];
-    l.iter().map(|(c, p)| (t.iter().filter(|w| p.contains(&w.as_str())).count(), *c)).max_by_key(|x| x.0).filter(|x| x.0 > 0).map(|x| x.1).unwrap_or("pt").into()
+    let mut pontos: Vec<(f32, &str)> = L
+        .iter()
+        .map(|(c, p)| {
+            let v: std::collections::HashMap<&str, usize> = p.split(' ').enumerate().map(|(i, w)| (w, i)).collect();
+            // em frase curta, na dúvida, vale o idioma mais falado
+            let peso = if matches!(*c, "pt" | "es" | "en" | "fr" | "de" | "it") { 1.0 } else { 0.8 };
+            (t.iter().filter_map(|w| v.get(w.as_str())).map(|i| peso / (1.0 + *i as f32 / 120.0)).sum(), *c)
+        })
+        .collect();
+    pontos.sort_by(|a, b| b.0.total_cmp(&a.0));
+    if pontos[0].0 > 0.0 { pontos[0].1.into() } else { "pt".into() }
 }
 
 /// Texto corrido, com parágrafo nas pausas maiores.
@@ -363,4 +380,27 @@ pub fn texto(v: &[Palavra]) -> String {
         s += &p.txt;
     }
     s
+}
+
+#[cfg(test)]
+mod testes_idioma {
+    use super::*;
+    #[test]
+    fn reconhece_o_idioma() {
+        for (l, x) in [
+            ("pt", "E porque do caminho trabalhoso trarás a gente débil e cansada, diz que na terra podes reformá-la, que a natureza obriga a descer."),
+            ("pt", "Vai dar certo, calma."),
+            ("es", "El perro come en la casa porque no hay comida fuera, y su dueño está contento."),
+            ("en", "I think we should go there and look at it before the end of the day."),
+            ("fr", "Je ne sais pas si c'est vrai, mais il faut que tu viennes avec nous dans la voiture."),
+            ("de", "Ich habe das nicht gewusst, aber wir können es noch einmal mit ihm versuchen."),
+            ("it", "Non so che cosa dire, ma questo è il problema della nostra casa."),
+            ("nl", "Ik weet niet wat we met het huis moeten doen, maar dat is geen probleem."),
+            ("pl", "Nie wiem, co to jest, ale tylko on może to zrobić dla nas."),
+            ("ru", "Я не знаю, что это такое."), ("ja", "これは日本語の文章です"), ("zh", "这是中文句子"), ("hi", "यह हिन्दी में है"), ("ko", "이것은 한국어입니다"),
+        ] {
+            let v: Vec<Palavra> = x.split(' ').map(|w| Palavra { ini: 0.0, fim: 0.1, txt: w.into(), conf: 1.0 }).collect();
+            assert_eq!(adivinha_idioma(&v), l, "{x}");
+        }
+    }
 }
