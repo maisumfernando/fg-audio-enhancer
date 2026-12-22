@@ -501,6 +501,7 @@ pub fn fala(s: &Servidor, voz: &Value, d: &mut Dublagem, dir: &Path, confere: Op
         let nat = id.cps * por_letra;
         let mut r = (bytes / fala).clamp(nat * 0.86, nat * 1.22).clamp(6.6, 29.0);
         let mut melhor: Option<(f32, Vec<f32>)> = None;
+        let mut ouvido: Option<f32> = None;
         for t in 0..4u32 {
             let pedido = (r / vies).clamp(6.6, 29.0);
             let x = sintetiza(s, voz, id, &l.txt, Some(pedido), 11 + i as u32 * 7 + t * 101, cancela)?;
@@ -514,11 +515,15 @@ pub fn fala(s: &Servidor, voz: &Value, d: &mut Dublagem, dir: &Path, confere: Op
             if dur < bytes / (nat * 2.2) || dur > bytes / nat * 2.4 + 1.0 {
                 nota += 5.0;
             }
+            let mut igual = false;
             if let (Some(c), true) = (confere, id.confere) {
                 let k = parecido(&c(&y), &l.txt);
                 nota += ((0.86 - k) * 8.0).max(0.0);
+                // duas tentativas ouvidas do mesmo jeito: é um nome que a transcrição não conhece, e repetir não muda nada
+                igual = dur <= max && ouvido.map(|o| (o - k).abs() < 0.06 && k > 0.5).unwrap_or(false);
+                ouvido = Some(k);
             }
-            let bom = nota < 0.35;
+            let bom = nota < 0.35 || igual;
             if melhor.as_ref().map(|m| nota < m.0).unwrap_or(true) {
                 melhor = Some((nota, y));
             }
