@@ -164,3 +164,75 @@ pub fn por_trechos(x: &[f32], tam: usize, sobra: usize, mut f: impl FnMut(&[f32]
     }
     Ok(y)
 }
+
+/// UniPASE (Universidade de Nanjing, Apache 2.0/MIT): ouve a fala no meio do barulho e da sala e a pronuncia de novo,
+/// limpa, com o mesmo timbre. Trabalha em 16 kHz, em janelas de 8 s.
+pub struct Regenera {
+    enc: Rede,
+    voc: Rede,
+}
+const JAN: usize = 128_000;
+const RN: usize = 1280;
+const RH: usize = 320;
+
+impl Regenera {
+    pub fn nova(enc: Rede, voc: Rede) -> Self {
+        Self { enc, voc }
+    }
+    fn janela(&self, x: &[f32]) -> Result<Vec<f32>> {
+        let mut p = x.to_vec();
+        p.resize(JAN, 0.0);
+        let r = self.enc.roda(vec![(&self.enc.entradas[0], Ent::F(vec![1, JAN as i64], p))])?.remove(0);
+        let (t, d) = (r.forma[1], r.forma[2]);
+        let mut f = vec![0f32; t * d];
+        for q in 0..t {
+            for k in 0..d {
+                f[k * t + q] = r.f[q * d + k];
+            }
+        }
+        let s = self.voc.roda(vec![(&self.voc.entradas[0], Ent::F(vec![1, d as i64, t as i64], f))])?.remove(0);
+        let (b, t) = (RN / 2 + 1, s.forma[2]);
+        let q: Vec<Vec<C32>> = (0..t).map(|q| (0..b).map(|k| C32::from_polar(s.f[k * t + q].clamp(-20.0, 5.0).exp(), s.f[(b + k) * t + q])).collect()).collect();
+        let y = Stft::nova(RN, RH, hann(RN)).sintetiza(&q, false, (t - 1) * RH + RN);
+        let corta = (RN - RH) / 2;
+        let mut y = y[corta..].to_vec();
+        y.resize(x.len(), 0.0);
+        Ok(y)
+    }
+    /// Arquivo inteiro em 16 kHz. As janelas se sobrepõem 1 s e a emenda cai no ponto mais silencioso.
+    pub fn tudo(&self, x: &[f32], mut prog: impl FnMut(f32) -> Result<()>) -> Result<Vec<f32>> {
+        let n = x.len();
+        let pico = x.iter().fold(0f32, |a, v| a.max(v.abs()));
+        if n == 0 || pico < 1e-6 {
+            return Ok(vec![0.0; n]);
+        }
+        let (sobra, borda, p) = (16000, 3200, 320);
+        // a última janela recua para nunca ficar curta: o modelo se perde com pouco contexto
+        let mut inicios = vec![0usize];
+        while inicios.last().unwrap() + JAN < n {
+            inicios.push((inicios.last().unwrap() + JAN - sobra).min(n - JAN));
+        }
+        let mut y: Vec<f32> = Vec::with_capacity(n);
+        for &a in &inicios {
+            let b = (a + JAN).min(n);
+            let s = self.janela(&x[a..b])?;
+            if a == 0 {
+                y = s;
+            } else {
+                // emenda no ponto mais silencioso da sobra, longe das bordas de cada janela
+                let (j0, j1) = (a + borda, y.len() - borda - p);
+                let e = |k: usize| rms(&y[k..k + p]) + rms(&s[k - a..k - a + p]);
+                let c = (j0..j1).step_by(p).min_by(|i, j| e(*i).total_cmp(&e(*j))).unwrap_or(j0);
+                y.truncate(c + p);
+                for k in 0..p {
+                    let w = 0.5 - 0.5 * (std::f32::consts::PI * k as f32 / p as f32).cos();
+                    y[c + k] = y[c + k] * (1.0 - w) + s[c + k - a] * w;
+                }
+                y.extend_from_slice(&s[c + p - a..]);
+            }
+            prog(b as f32 / n as f32)?;
+        }
+        y.resize(n, 0.0);
+        Ok(y)
+    }
+}

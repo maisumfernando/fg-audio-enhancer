@@ -40,6 +40,55 @@ fn main() -> Result<()> {
             println!("{:?}", &v[..v.len().min(8)]);
             println!("RTF {:.3}", t0.elapsed().as_secs_f32() / (x.len() as f32 / 48000.0));
         }
+        // lote <modelos> <pasta de wavs> <saida>: grava as camadas de voz para a bancada
+        Some("lote") => {
+            let redes = std::sync::Arc::new(projeto::Redes::abre(Path::new(&a[1]))?);
+            let sai = Path::new(&a[3]);
+            let trab = std::env::temp_dir().join("fg-lote");
+            let (mut ts, mut ds) = (0.0, 0.0);
+            let mut arqs: Vec<_> = std::fs::read_dir(&a[2])?.filter_map(|e| e.ok()).map(|e| e.path()).collect();
+            arqs.sort();
+            for f in arqs {
+                let t = std::time::Instant::now();
+                let r = redes.clone();
+                let p = projeto::Projeto::prepara(&f, &trab, &Default::default(), move || Ok(r), &AtomicBool::new(false), |_, _| {})?;
+                let dt = t.elapsed().as_secs_f64();
+                ts += dt;
+                ds += p.duracao();
+                let nome = f.file_name().unwrap();
+                let d = &p.diag;
+                println!("{:34} {:5.1}s ruido {:5.1} eco {:5.1} reducao {:5.1} alcance {:6.0} regenera {}", nome.to_string_lossy(), dt, d.ruido_db, d.eco_db, d.reducao_db, d.alcance, d.regenerado);
+                for (v, x) in [("fg-real", p.camada("voz")), ("fg-estudio", p.camada("estudio")), ("fg-auto", if d.regenerado > 0.5 { p.camada("estudio") } else { p.camada("voz") })] {
+                    std::fs::create_dir_all(sai.join(v))?;
+                    let mut g = midia::Gravador::audio(&sai.join(v).join(nome), 1, midia::Formato::Wav32f, 0, 48000, None)?;
+                    g.escreve(x)?;
+                    g.termina()?;
+                }
+                let e = projeto::Exportacao { destino: sai.join("fg-final").join(nome), tipo: projeto::Tipo::Audio { formato: midia::Formato::Wav24, kbps: 0, taxa: 0 }, trecho: None, cortes: false };
+                p.exporta(&e, &AtomicBool::new(false), |_| {})?;
+                let _ = std::fs::remove_dir_all(&p.dir);
+            }
+            println!("RTF {:.3}", ts / ds);
+        }
+        // trata <modelos> <entrada> <saída>: tudo no automático
+        Some("trata") => {
+            let m = a[1].clone();
+            let t = std::time::Instant::now();
+            let p = projeto::Projeto::prepara(Path::new(&a[2]), &std::env::temp_dir().join("fg-trata"), &Default::default(), move || Ok(std::sync::Arc::new(projeto::Redes::abre(Path::new(&m))?)), &AtomicBool::new(false), |e, x| eprint!("\r{e:?} {:3.0}%   ", x * 100.0))?;
+            eprintln!("\n{:#?}\n{:.1}s para {:.1}s de áudio", p.diag, t.elapsed().as_secs_f32(), p.duracao());
+            println!("sons: {:?}", p.eventos);
+            let s = Path::new(&a[3]);
+            let tipo = match s.extension().and_then(|e| e.to_str()) {
+                Some("mp4" | "mov" | "mkv" | "webm") => projeto::Tipo::Video { kbps: 320, exato: false, manter_original: false },
+                Some("mp3") => projeto::Tipo::Audio { formato: midia::Formato::Mp3, kbps: 320, taxa: 0 },
+                Some("flac") => projeto::Tipo::Audio { formato: midia::Formato::Flac, kbps: 0, taxa: 0 },
+                Some("m4a") => projeto::Tipo::Audio { formato: midia::Formato::M4a, kbps: 256, taxa: 0 },
+                Some("ogg") => projeto::Tipo::Audio { formato: midia::Formato::Ogg, kbps: 0, taxa: 0 },
+                Some("opus") => projeto::Tipo::Audio { formato: midia::Formato::Opus, kbps: 192, taxa: 0 },
+                _ => projeto::Tipo::Audio { formato: midia::Formato::Wav24, kbps: 0, taxa: 0 },
+            };
+            p.exporta(&projeto::Exportacao { destino: s.into(), tipo, trecho: None, cortes: false }, &AtomicBool::new(false), |_| {})?;
+        }
         _ => eprintln!("comandos: corta"),
     }
     Ok(())
