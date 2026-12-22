@@ -1,0 +1,29 @@
+name: Clareza da voz dublada
+on:
+  push: { branches: [bancada], paths: [".github/workflows/clareza.yml", "bancada/voz/clareza.py"] }
+permissions: { contents: read, actions: read }
+concurrency: { group: clareza, cancel-in-progress: true }
+jobs:
+  mede:
+    strategy: { fail-fast: false, matrix: { so: [windows-latest] } }
+    runs-on: ${{ matrix.so }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/download-artifact@v4
+        with: { name: dados, path: dados, run-id: 51074549890, github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v4
+        with: { name: saida-motor, path: motor, run-id: 51088911648, github-token: "${{ github.token }}" }
+      - shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          pip install -q numpy scipy soundfile sherpa-onnx huggingface_hub
+          gh release download componentes-1 -R $GITHUB_REPOSITORY -p motor-voz-win-x64.zip && unzip -q motor-voz-win-x64.zip -d voz; find voz -maxdepth 2 | head -40
+          python - <<'P'
+          from huggingface_hub import hf_hub_download
+          for f in ("backbone-ptq","zac-keep2","spk-encoder","steer"): hf_hub_download("Zyphra/ZONOS3-Mini", f"gguf/{f}.gguf", revision="8843977b1f3340c2bd8d7082692809ad5189e33c", local_dir="mod")
+          P
+          curl -sSfL https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2 | tar xj
+          e=$(find voz -name "zonos3-server.exe" | head -1); PYTHONUTF8=1 python -u bancada/voz/clareza.py $e mod/gguf $(dirname $e)/alinhamento dados motor .
