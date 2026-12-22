@@ -26,3 +26,4 @@ jobs:
           python ferramentas/catalogo.py /tmp/c.json modelos/catalogo.json && cat modelos/catalogo.json
           git config user.name "Claude"; git config user.email "noreply@anthropic.com"
           git add modelos/catalogo.json; git diff --cached --quiet || { git commit -qm "Catálogo de modelos"; git pull -q --rebase origin main; git push -q; }
+# refeito com a versão componentes-1

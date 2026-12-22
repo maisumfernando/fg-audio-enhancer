@@ -20,7 +20,7 @@
     "resources": { "ferramentas/": "ferramentas/", "../LICENSE": "LICENSE.txt", "../LICENCAS-DE-TERCEIROS.md": "LICENCAS-DE-TERCEIROS.txt" },
     "publisher": "Fernando Godinho",
     "copyright": "© 2026 Fernando Godinho. Apache 2.0",
-    "category": "MusicOrAudio",
+    "category": "Music",
     "shortDescription": "Trata áudio e vídeo com IA no próprio computador",
     "windows": {
       "webviewInstallMode": { "type": "downloadBootstrapper" },
