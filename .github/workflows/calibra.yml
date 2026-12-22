@@ -1,0 +1,47 @@
+# Mede a partir de quanto desacordo entre as duas vozes vale voltar para a voz real.
+name: Calibra a troca
+on:
+  workflow_dispatch:
+  push: { branches: [bancada], paths: [".github/workflows/calibra.yml"] }
+permissions: { contents: read, actions: read }
+concurrency: { group: calibra, cancel-in-progress: true }
+jobs:
+  roda:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/download-artifact@v4
+        with: { name: modelos, path: modelos-prontos, run-id: 51088911648, github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v4
+        with: { name: dados, path: dados, run-id: 51074549890, github-token: "${{ github.token }}" }
+      - run: |
+          sudo apt-get install -y -qq ffmpeg > /dev/null
+          curl -sSfL https://github.com/microsoft/onnxruntime/releases/download/v1.32.0/onnxruntime-linux-x64-1.32.0.tgz | tar xz -C /tmp
+          cargo build -p fg-motor --release
+      - run: FG_ORT=$(ls /tmp/onnxruntime-linux-x64-1.32.0/lib/libonnxruntime.so.1.*) ./target/release/fg-audio-cli calibra modelos-prontos dados/sujo saidas
+      - uses: actions/upload-artifact@v4
+        with: { name: saida-calibra, path: saidas, retention-days: 7 }
+  notas:
+    needs: roda
+    runs-on: ubuntu-latest
+    strategy: { fail-fast: false, matrix: { g: ["seg99 seg05", "seg06 seg07", "seg08 seg10"] } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: bancada }
+      - uses: actions/download-artifact@v4
+        with: { name: dados, path: dados, run-id: 51074549890, github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v4
+        with: { name: saida-calibra, path: /tmp/s }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: .github/workflows/notas.yml }
+      - run: |
+          mkdir saidas; for m in ${{ matrix.g }}; do cp -r /tmp/s/$m saidas/; done
+          sudo apt-get install -y -qq ffmpeg > /dev/null
+          pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+          pip install -q numpy scipy soundfile pesq pystoi pyworld pandas tabulate onnxruntime distillmos sherpa-onnx webrtcvad-wheels librosa && pip install -q --no-deps resemblyzer
+          curl -sSfL -o /tmp/dnsmos.onnx https://github.com/microsoft/DNS-Challenge/raw/master/DNSMOS/DNSMOS/sig_bak_ovr.onnx
+          mkdir -p /tmp/parakeet && curl -sSfL https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2 | tar xj -C /tmp/parakeet
+      - run: python bancada/notas.py dados saidas notas
