@@ -5,7 +5,7 @@ on:
       modelos: { description: "lista JSON", default: '["mossformer2","restore"]' }
   push:
     branches: [bancada]
-    paths: ["bancada/**", ".github/workflows/bancada.yml"]
+    paths: ["bancada/*.py", "bancada/modelos.json", ".github/workflows/bancada.yml"]
 permissions: { contents: read, actions: read }
 concurrency: { group: bancada, cancel-in-progress: true }
 jobs:
