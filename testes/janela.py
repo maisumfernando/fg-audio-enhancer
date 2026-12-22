@@ -64,6 +64,14 @@ def lufs(p):
 
 # ---- material: fala real em português com ventilador, ar e trânsito, um bipe no meio e pausas
 suj = sorted(glob.glob(str(dados / "**/sujo/pt_*__*.wav"), recursive=True)) or sorted(glob.glob(str(dados / "**/pt_*__ventilador10.wav"), recursive=True))
+# o que cada gravação de teste diz
+CERTO = {}
+def pal(t): return re.sub(r"[^\w\s]", "", t.lower()).split()
+def lembra(certo, dito):
+    """parte das palavras certas que apareceram, na ordem"""
+    import difflib
+    a, b = pal(certo), pal(dito)
+    return sum(m.size for m in difflib.SequenceMatcher(None, a, b, autojunk=False).get_matching_blocks()) / max(1, len(a))
 def acha(n): return next(p for p in suj if n in p)
 if not suj:
     print(list(dados.rglob("*"))[:40])
@@ -91,7 +99,12 @@ try:
     with sync_playwright() as pw:
         for _ in range(90):
             try:
-                b = pw.chromium.connect_over_cdp("http://127.0.0.1:9222"); break
+                b = pw.chromium.connect_over_cdp("http://127.0.0.1:9222")
+                for _ in range(10):
+                    if b.contexts and b.contexts[0].pages: break
+                    time.sleep(.5)
+                if b.contexts and b.contexts[0].pages: break
+                motivo = "ligou, mas a página ainda não apareceu"; b.close(); time.sleep(1)
             except Exception as x:
                 motivo = x
                 time.sleep(1)
@@ -103,9 +116,6 @@ try:
             from PIL import ImageGrab
             ImageGrab.grab().save(telas / "area-de-trabalho.png")
             raise SystemExit("sem janela")
-        for _ in range(60):
-            if b.contexts and b.contexts[0].pages: break
-            time.sleep(.5)
         pg = b.contexts[0].pages[0]
         erros = []
         pg.on("pageerror", lambda e: erros.append(str(e)))
@@ -183,6 +193,13 @@ try:
             print("texto:", " ".join(w["txt"] for w in E["palavras"]), flush=True)
             print("idioma", E["idioma_fala"], "cortes", [[round(a, 2), round(c, 2)] for a, c in P["cortes"]], flush=True)
             ok("idioma detectado", E["idioma_fala"] == "pt", E["idioma_fala"]); ok("sugere cortes", len(P["cortes"]) > 0, len(P["cortes"]))
+            # a fala que existe no som tem de estar no texto (o modelo às vezes pula frases inteiras)
+            certo = " ".join(CERTO.get(k, "") for k in ("pt_1", "pt_2", "pt_3"))
+            if certo.strip():
+                k = lembra(certo, " ".join(w["txt"] for w in E["palavras"])); ok("transcreve tudo o que foi dito", k >= .75, f"{k:.0%} das palavras")
+            # um som mantido (o bipe da impressora) não pode sair junto com o silêncio
+            inv("ajusta", {"id": 1, "ajustes": E["ajustes"], "zonas": [{"ini": 11.9, "fim": 12.6, "modo": "sons", "nivel": 1.0}]}); time.sleep(1)
+            C = inv("abre", {"id": 1})["cortes"]; ok("som mantido não é cortado", all(y <= 11.92 or x >= 12.58 for x, y in C), [[round(x, 2), round(y, 2)] for x, y in C])
             # cortar pelo texto
             sp = pg.query_selector_all("[data-i]"); a, c = sp[4].bounding_box(), sp[7].bounding_box()
             pg.mouse.move(a["x"] + 3, a["y"] + 8); pg.mouse.down(); pg.mouse.move(c["x"] + 6, c["y"] + 8, steps=6); pg.mouse.up(); time.sleep(.5); foto("texto-selecionado")
@@ -226,11 +243,11 @@ try:
             for k, c in enumerate(lim[:4]):
                 d = T / f"demo{k}.wav"
                 ff("-i", c, "-f", "lavfi", "-i", "anoisesrc=color=brown:amplitude=1:r=48000:seed=3", "-f", "lavfi", "-i", "anoisesrc=color=pink:amplitude=1:r=48000:seed=9", "-f", "lavfi", "-i", "sine=119:r=48000", "-filter_complex",
-                   "[0:a]aresample=48000,loudnorm=I=-24:LRA=11:TP=-3,aresample=48000,aecho=0.9:0.5:23|37|61:0.22|0.16|0.10[v];[1:a]volume=0.30,tremolo=f=6.5:d=0.25[a];[2:a]highpass=300,lowpass=5200,volume=0.075[b];[3:a]volume=0.03[h];[v][a][b][h]amix=4:normalize=0:duration=first[m]", "-map", "[m]", "-ac", 1, "-ar", 48000, d)
+                   "[0:a]aresample=48000,loudnorm=I=-24:LRA=11:TP=-3,aresample=48000,aecho=0.95:0.7:19|31|47:0.14|0.10|0.06[v];[1:a]volume=0.16,tremolo=f=6.5:d=0.25[a];[2:a]highpass=300,lowpass=5200,volume=0.035[b];[3:a]volume=0.014[h];[v][a][b][h]amix=4:normalize=0:duration=first[m]", "-map", "[m]", "-ac", 1, "-ar", 48000, d)
                 n = ult(); inv("adiciona", {"caminhos": [str(d)]}); s2, v = fim("trata", 900, n); i = v and v[-1]["t"]["arq"]
                 n = ult(); inv("tarefa", {"t": {"tarefa": "exporta", "arq": i, "itens": [{"destino": str(T / f"demo{k}-depois.wav"), "tipo": "audio", "formato": "wav24", "kbps": 0, "cortes": False}]}}); fim("exporta", 300, n)
                 print("demo", k, inv("abre", {"id": i})["diag"], lufs(d), lufs(T / f"demo{k}-depois.wav"), flush=True)
-                ff("-i", d, "-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-ar", 48000, "-b:a", "96k", telas / f"demo{k}-antes.mp3"); ff("-i", T / f"demo{k}-depois.wav", "-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-ar", 48000, "-b:a", "96k", telas / f"demo{k}-depois.mp3")
+                ff("-i", d, "-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-ar", 48000, "-b:a", "160k", telas / f"demo{k}-antes.mp3"); ff("-i", T / f"demo{k}-depois.wav", "-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-ar", 48000, "-b:a", "160k", telas / f"demo{k}-depois.mp3")
                 inv("remove", {"id": i})
             pg.click("nav .item >> nth=0"); time.sleep(1)
 
@@ -264,6 +281,30 @@ try:
                 f = ficha(s); print(Path(s).name, f, lufs(s), flush=True)
             for s in SAI.glob("* - *.mp3"):
                 ff("-i", s, "-ac", 1, "-b:a", "64k", telas / s.name.replace(" ", "_"))
+            # a fala dublada tem de ser entendida: transcreve de volta e compara com o texto
+            textos = {d["idioma"]: " ".join(l["txt"] for l in d["linhas"]) for d in P["dublagens"]}
+            for l, curto in (("en-US", "en"), ("es-419", "es"), ("hi-IN", "hi")):
+                f = SAI / f"aula de teste - {l}.mp3"
+                if not f.exists(): continue
+                n = ult(); inv("adiciona", {"caminhos": [str(f)]}); s, v = fim("trata", 900, n); i = v and v[-1]["t"]["arq"]
+                n = ult(); inv("tarefa", {"t": {"tarefa": "transcreve", "arq": i, "idioma": curto}}); t0 = time.time(); s, v = fim("transcreve", 2400, n)
+                tx = " ".join(w["txt"] for w in inv("abre", {"id": i})["edicao"]["palavras"]); k = lembra(textos.get(l, ""), tx)
+                ok(f"dublagem {l} é entendida", v and v[0]["estado"] == "pronto" and k > (.35 if l == "hi-IN" else .7), f"{k:.0%} em {time.time()-t0:.0f}s {v and v[0]['erro']} | {tx}")
+                inv("remove", {"id": i})
+            # um vídeo só com todas as faixas
+            n = ult(); inv("tarefa", {"t": {"tarefa": "dubla", "arq": 1, "idiomas": ["en-US", "es-419", "hi-IN"], "com_cortes": True, "saida": {"pasta": str(T / "junto"), "audio": None, "video": False, "junto": True}}}); s, v = fim("dubla", 900, n)
+            f = v and v[0]["saidas"] and ficha(v[0]["saidas"][0]); ok("um vídeo com todas as faixas", f and len(f["a"]) == 4 and len({a[2] for a in f["a"]}) == 4, v and (v[0]["erro"], f))
+            # revisão de erros com a IA que já foi baixada para traduzir
+            n = ult(); inv("tarefa", {"t": {"tarefa": "revisa_erros", "arq": 1}}); t0 = time.time(); s, v = fim("revisa_erros", 1500, n)
+            ok("procura erros com IA", v and v[0]["estado"] == "pronto", f"{time.time()-t0:.0f}s {v and v[0]['erro']} {[(i['motivo'], i['txt'], i['ativo']) for i in inv('abre', {'id': 1})['edicao']['itens'] if i['txt']]}")
+        # ------------------------------------------------ fotos grandes, para o site
+        if "site" in quais:
+            pg.click("nav .item >> nth=0"); cdp = b.contexts[0].new_cdp_session(pg)
+            cdp.send("Emulation.setDeviceMetricsOverride", {"width": 1440, "height": 860, "deviceScaleFactor": 1.5, "mobile": False}); time.sleep(2)
+            for aba in ("Som", "Cortes", "Dublagem"):
+                pg.click(f".topo >> text={aba}"); time.sleep(1.5)
+                (telas / f"site-{aba.lower()}.png").write_bytes(__import__("base64").b64decode(cdp.send("Page.captureScreenshot", {"format": "png"})["data"]))
+            cdp.send("Emulation.clearDeviceMetricsOverride")
         ok("nenhum erro na janela", not erros, erros[:5])
         b.close()
 except BaseException:
