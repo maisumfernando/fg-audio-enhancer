@@ -19,11 +19,11 @@ jobs:
       - shell: bash
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          pip install -q numpy scipy soundfile sherpa-onnx huggingface_hub
+          pip install -q numpy scipy soundfile sherpa-onnx huggingface_hub imageio-ffmpeg
           gh release download componentes-1 -R $GITHUB_REPOSITORY -p motor-voz-win-x64.zip && python -m zipfile -e motor-voz-win-x64.zip voz; find voz -maxdepth 2 | head -40
           python - <<'P'
           from huggingface_hub import hf_hub_download
           for f in ("backbone-ptq","zac-keep2","spk-encoder","steer"): hf_hub_download("Zyphra/ZONOS3-Mini", f"gguf/{f}.gguf", revision="8843977b1f3340c2bd8d7082692809ad5189e33c", local_dir="mod")
           P
           curl -sSfL https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2 | tar xj
-          e=$(find voz -name "zonos3-server.exe" | head -1); PARTE=${{ matrix.parte }} PYTHONUTF8=1 python -u bancada/voz/clareza.py $e mod/gguf $(dirname $e)/alinhamento dados motor .
+          e=$(find voz -name "zonos3-server.exe" | head -1); export ZONOS3_FFMPEG="$(python -c 'import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())')"; PARTE=${{ matrix.parte }} PYTHONUTF8=1 python -u bancada/voz/clareza.py $e mod/gguf $(dirname $e)/alinhamento dados motor .

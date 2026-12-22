@@ -1,5 +1,5 @@
 """O que atrapalha a fala dublada: a amostra da voz, a proteção contra pulos ou o ritmo pedido?"""
-import base64, glob, io, json, os, subprocess, sys, time, urllib.request, wave, collections
+import base64, glob, io, json, os, subprocess, sys, time, urllib.request, urllib.error, collections
 import numpy as np, soundfile as sf, sherpa_onnx
 from scipy.signal import resample_poly
 exe, mod, cab, dados, motor, asr = sys.argv[1:7]
@@ -32,7 +32,9 @@ for _ in range(120):
     try: cap = json.load(urllib.request.urlopen(U + "/v2/capabilities", timeout=3)); break
     except Exception: time.sleep(1)
 print(json.dumps(cap)[:1500], flush=True)
-def pede(c, j): return urllib.request.urlopen(urllib.request.Request(U + c, json.dumps(j).encode(), {"Content-Type": "application/json", "X-TTS-Session-ID": "x"}), timeout=300).read()
+def pede(c, j):
+    try: return urllib.request.urlopen(urllib.request.Request(U + c, json.dumps(j).encode(), {"Content-Type": "application/json", "X-TTS-Session-ID": "fg-estudio"}), timeout=300).read()
+    except urllib.error.HTTPError as e: print("ERRO", e.code, e.read()[:600], flush=True); raise
 R = collections.defaultdict(list)
 ids = {v: json.loads(pede("/v2/speakers", dict(speaker_audio_base64=amostra(ps), speaker_audio_name="voz.wav", label=v)))["id"] for v, ps in vozes.items()}
 for laci, rate in ((True, None), (True, 15.5), (False, None), (False, 15.5), (True, 13.0), (True, 19.0))[int(os.environ.get('PARTE', 0))::3]:
