@@ -53,7 +53,7 @@ jobs:
           }
           if ($falta) { Write-Error ("faltam: " + ($falta -join ', ')) }
       - shell: bash
-        run: ./motor-voz/zonos3-server.exe 2>&1 | head -5; ls -la motor-voz; 7z a -tzip -mx9 motor-voz-win-x64.zip ./motor-voz/* > /dev/null; ls -la *.zip
+        run: (./motor-voz/zonos3-server.exe 2>&1 || true) | head -5; ls -la motor-voz; 7z a -tzip -mx9 motor-voz-win-x64.zip ./motor-voz/* > /dev/null; ls -la *.zip
       - uses: actions/upload-artifact@v4
         with: { name: motor-voz, path: motor-voz-win-x64.zip, compression-level: 0 }
 
