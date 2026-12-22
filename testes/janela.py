@@ -102,6 +102,9 @@ try:
             from PIL import ImageGrab
             ImageGrab.grab().save(telas / "area-de-trabalho.png")
             raise SystemExit("sem janela")
+        for _ in range(60):
+            if b.contexts and b.contexts[0].pages: break
+            time.sleep(.5)
         pg = b.contexts[0].pages[0]
         erros = []
         pg.on("pageerror", lambda e: erros.append(str(e)))
