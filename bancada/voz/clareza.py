@@ -35,7 +35,7 @@ print(json.dumps(cap)[:1500], flush=True)
 def pede(c, j): return urllib.request.urlopen(urllib.request.Request(U + c, json.dumps(j).encode(), {"Content-Type": "application/json", "X-TTS-Session-ID": "x"}), timeout=300).read()
 R = collections.defaultdict(list)
 ids = {v: json.loads(pede("/v2/speakers", dict(speaker_audio_base64=amostra(ps), speaker_audio_name="voz.wav", label=v)))["id"] for v, ps in vozes.items()}
-for laci, rate in ((True, None), (True, 15.5), (False, None), (False, 15.5), (True, 13.0), (True, 19.0)):
+for laci, rate in ((True, None), (True, 15.5), (False, None), (False, 15.5), (True, 13.0), (True, 19.0))[int(os.environ.get('PARTE', 0))::3]:
     for v in vozes:
         for k, (l, t) in enumerate(T):
             c = dict(text=t, language=l, stream=False, seed=11 + k, speaker_mode="embedding", laci=laci, speaker_embedding_id=ids[v])
