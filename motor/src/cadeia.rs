@@ -493,20 +493,69 @@ impl Limitador {
 }
 
 /// Mede o volume integrado da mixagem (sem o ganho final), em paralelo por trechos.
-pub fn mede_lufs(f: &dyn Fonte, aj: &Ajustes, zonas: &[Zona]) -> f64 {
+/// Mede o volume e guarda, a cada milissegundo, o pico e a energia. Com isso dá para saber
+/// quanto o limitador vai tirar e compensar, sem passar o som inteiro outra vez.
+pub struct Medidor {
+    e: ebur128::EbuR128,
+    nc: usize,
+    blocos: Vec<(f32, f32)>,
+}
+impl Medidor {
+    pub fn novo(nc: usize) -> Option<Self> {
+        Some(Self { e: ebur128::EbuR128::new(nc as u32, SR as u32, ebur128::Mode::I).ok()?, nc, blocos: vec![] })
+    }
+    pub fn soma(&mut self, x: &[f32]) {
+        let _ = self.e.add_frames_f32(x);
+        self.blocos.extend(x.chunks(48 * self.nc).map(|c| (c.iter().fold(0f32, |a, v| a.max(v.abs())), c.iter().map(|v| v * v).sum::<f32>())));
+    }
+}
+pub struct Medida {
+    pub lufs: f64,
+    blocos: Vec<(f32, f32)>,
+}
+impl Medida {
+    pub fn junta(m: Vec<Medidor>) -> Self {
+        let lufs = ebur128::EbuR128::loudness_global_multiple(m.iter().map(|x| &x.e)).unwrap_or(-70.0);
+        Self { lufs, blocos: m.into_iter().flat_map(|x| x.blocos).collect() }
+    }
+    /// Quantos dB o limitador tira da fala com esse ganho.
+    fn perda(&self, ganho: f32, teto: f32) -> f32 {
+        // o pico verdadeiro passa um pouco do pico das amostras
+        let (g, t) = (lin(ganho) * 1.03, lin(teto));
+        let (mut a, mut b, mut solta) = (0f64, 1e-12f64, 1f32);
+        for &(p, e) in &self.blocos {
+            let alvo = if p * g > t { t / (p * g) } else { 1.0 };
+            solta = if alvo < solta { alvo } else { solta + (alvo - solta) * 0.019 };
+            a += (e * solta * solta) as f64;
+            b += e as f64;
+        }
+        (-10.0 * (a / b).max(1e-6).log10()) as f32
+    }
+    pub fn ganho(&self, alvo: Option<f32>, teto: f32) -> f32 {
+        let g0 = ganho_para(alvo, self.lufs);
+        if alvo.is_none() || self.lufs <= -65.0 {
+            return g0;
+        }
+        let mut g = g0;
+        for _ in 0..4 {
+            // compensar demais só achataria a voz
+            g = (g0 + self.perda(g, teto).min(2.5)).min(36.0);
+        }
+        g
+    }
+}
+
+pub fn mede(f: &dyn Fonte, aj: &Ajustes, zonas: &[Zona]) -> Medida {
     use rayon::prelude::*;
     let (n, nc) = (f.len(), f.canais());
-    if n == 0 {
-        return -70.0;
-    }
     let parte = (SR as usize) * 40;
     let aquece = SR as usize;
-    let medidores: Vec<ebur128::EbuR128> = (0..n.div_ceil(parte))
+    let medidores: Vec<Medidor> = (0..n.div_ceil(parte))
         .into_par_iter()
         .filter_map(|p| {
             let (a, b) = (p * parte, ((p + 1) * parte).min(n));
             let mut m = Mesa::nova(aj, 0.0);
-            let mut e = ebur128::EbuR128::new(nc as u32, SR as u32, ebur128::Mode::I).ok()?;
+            let mut e = Medidor::novo(nc)?;
             let ini = a.saturating_sub(aquece);
             let mut buf = vec![0f32; (a - ini) * nc];
             m.processa(f, zonas, ini, &mut buf);
@@ -515,13 +564,13 @@ pub fn mede_lufs(f: &dyn Fonte, aj: &Ajustes, zonas: &[Zona]) -> f64 {
             while i < b {
                 let k = (b - i).min(SR as usize);
                 m.processa(f, zonas, i, &mut buf[..k * nc]);
-                e.add_frames_f32(&buf[..k * nc]).ok()?;
+                e.soma(&buf[..k * nc]);
                 i += k;
             }
             Some(e)
         })
         .collect();
-    ebur128::EbuR128::loudness_global_multiple(medidores.iter()).unwrap_or(-70.0)
+    Medida::junta(medidores)
 }
 
 pub fn ganho_para(alvo: Option<f32>, lufs: f64) -> f32 {
@@ -564,7 +613,7 @@ mod testes {
         let f = F { s: vec![0.0; v.len()], v, c: Curva::default() };
         for alvo in [-14.0f32, -16.0, -23.0] {
             let aj = Ajustes { alvo: Some(alvo), ..Default::default() };
-            let g = ganho_para(aj.alvo, mede_lufs(&f, &aj, &[]));
+            let g = mede(&f, &aj, &[]).ganho(aj.alvo, aj.teto);
             let mut m = Mesa::nova(&aj, g);
             let mut out = vec![0f32; f.len() * 2];
             m.processa(&f, &[], 0, &mut out);
@@ -572,7 +621,7 @@ mod testes {
             let mut e = ebur128::EbuR128::new(2, 48000, ebur128::Mode::I | ebur128::Mode::TRUE_PEAK).unwrap();
             e.add_frames_f32(&out).unwrap();
             let (l, tp) = (e.loudness_global().unwrap(), db(e.true_peak(0).unwrap() as f32));
-            assert!((l - alvo as f64).abs() < 0.7, "{alvo}: {l}");
+            assert!((l - alvo as f64).abs() < 0.4, "{alvo}: {l}");
             assert!(tp <= aj.teto + 0.15, "pico {tp}");
         }
     }

@@ -176,7 +176,7 @@ fn main() -> Result<()> {
                 fn respiros(&self) -> &cadeia::Curva { &self.r }
             }
             let f = S { z: vec![0.0; x.len()], n: cadeia::curva_nivel(&x), r: cadeia::curva_respiros(&x), x };
-            let g = cadeia::ganho_para(aj.alvo, cadeia::mede_lufs(&f, &aj, &[]));
+            let g = cadeia::mede(&f, &aj, &[]).ganho(aj.alvo, aj.teto);
             let mut o = vec![0f32; f.x.len()];
             cadeia::Mesa::nova(&aj, g).processa(&f, &[], 0, &mut o);
             cadeia::Limitador::novo(1, aj.teto).processa(&mut o);

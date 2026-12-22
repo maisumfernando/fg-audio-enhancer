@@ -1,4 +1,5 @@
 //! Um arquivo aberto: as camadas já separadas, as edições da pessoa e a exportação.
+use crate::cadeia;
 use crate::cadeia::*;
 use crate::camadas::{self, Evento};
 use crate::cortes::{self, Item, Regras};
@@ -379,9 +380,10 @@ impl Projeto {
     }
     pub fn mede(&self) -> f64 {
         let (aj, z) = { let e = self.ed.read(); (self.resolve(&e.ajustes), e.zonas.clone()) };
-        let l = mede_lufs(self, &aj, &z);
+        let m = cadeia::mede(self, &aj, &z);
+        let l = m.lufs;
         *self.lufs.lock() = l;
-        self.ganho.store(ganho_para(aj.alvo, l).to_bits(), Relaxed);
+        self.ganho.store(m.ganho(aj.alvo, aj.teto).to_bits(), Relaxed);
         self.versao.fetch_add(1, AcqRel);
         l
     }
@@ -539,14 +541,14 @@ impl Projeto {
                     bail!("sem_video");
                 }
                 if inteiro {
-                    let mut g = Gravador::video(&self.info.caminho, &op.destino, self.nc as u32, *kbps, *manter_original)?;
+                    let mut g = Gravador::video(&self.info.caminho, &op.destino, self.nc as u32, *kbps, *manter_original, None)?;
                     self.rende(&fica, &[], cancela, &mut prog, |x| g.escreve(x))?;
                     g.termina()?;
                 } else {
                     let (v, iv) = self.video_cortado(&fica, *exato, cancela, |x| prog(x * 0.5))?;
                     let mudos = fora_de(&iv, &fica);
                     let r = (|| {
-                        let mut g = Gravador::video(&v, &op.destino, self.nc as u32, *kbps, false)?;
+                        let mut g = Gravador::video(&v, &op.destino, self.nc as u32, *kbps, false, None)?;
                         self.rende(&iv, &mudos, cancela, |x| prog(0.5 + x * 0.5), |x| g.escreve(x))?;
                         g.termina()
                     })();
@@ -663,9 +665,10 @@ impl Projeto {
         let (_, aj, _, zonas) = self.receita();
         // zonas de "original" trariam a voz em português de volta; na dublagem viram "sons"
         let zonas: Vec<Zona> = zonas.into_iter().map(|z| if z.modo == ModoZona::Original { Zona { modo: ModoZona::Sons, ..z } } else { z }).collect();
-        let mut e = ebur128::EbuR128::new(self.nc as u32, SR, ebur128::Mode::I).map_err(|e| anyhow::anyhow!("{e:?}"))?;
-        self.mistura(&f, true, &aj, 0.0, &zonas, &d.iv, &[], cancela, |x| prog(x * 0.4), |x| { let _ = e.add_frames_f32(x); Ok(()) })?;
-        let ganho = ganho_para(aj.alvo, e.loudness_global().unwrap_or(-70.0));
+        let mut e = cadeia::Medidor::novo(self.nc).context("canais")?;
+        self.mistura(&f, true, &aj, 0.0, &zonas, &d.iv, &[], cancela, |x| prog(x * 0.4), |x| { e.soma(x); Ok(()) })?;
+        let ganho = cadeia::Medida::junta(vec![e]).ganho(aj.alvo, aj.teto);
+        let trilha = dublagem::idioma(&d.dub.idioma).map(|i| (i.faixa, i.nome));
         let mut p2 = |x: f32| prog(0.4 + x * 0.6);
         match tipo {
             Tipo::Audio { formato, kbps, taxa } => {
@@ -674,7 +677,7 @@ impl Projeto {
                 g.termina()
             }
             Tipo::Video { kbps, .. } => {
-                let mut g = Gravador::video(imagem.unwrap_or(&self.info.caminho), destino, self.nc as u32, *kbps, false)?;
+                let mut g = Gravador::video(imagem.unwrap_or(&self.info.caminho), destino, self.nc as u32, *kbps, false, trilha)?;
                 self.mistura(&f, true, &aj, ganho, &zonas, &d.iv, &[], cancela, &mut p2, |x| g.escreve(x))?;
                 g.termina()
             }

@@ -319,7 +319,7 @@ impl Gravador {
         Self::inicia(c, fim)
     }
     /// Vídeo sem recomprimir a imagem; só o som é trocado.
-    pub fn video(origem: &Path, fim: &Path, canais: u32, kbps: u32, manter_original: bool) -> Result<Self> {
+    pub fn video(origem: &Path, fim: &Path, canais: u32, kbps: u32, manter_original: bool, trilha: Option<(&str, &str)>) -> Result<Self> {
         let mut c = comando(ferramenta("ffmpeg"));
         c.args(["-v", "error", "-f", "f32le", "-ar", &SR.to_string(), "-ac", &canais.to_string(), "-i", "pipe:0", "-i"]).arg(origem);
         c.args(["-map", "1:v:0", "-map", "0:a"]);
@@ -330,6 +330,9 @@ impl Gravador {
         args_audio_video(&mut c, fim, kbps);
         if manter_original {
             c.args(["-c:a:1", "copy", "-disposition:a:0", "default", "-disposition:a:1", "0"]);
+        }
+        if let Some((idioma, titulo)) = trilha {
+            c.args(["-metadata:s:a:0", &format!("language={idioma}"), "-metadata:s:a:0", &format!("title={titulo}"), "-metadata:s:a:0", &format!("handler_name={titulo}")]);
         }
         Self::inicia(c, fim)
     }
