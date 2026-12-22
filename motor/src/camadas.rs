@@ -119,7 +119,9 @@ pub fn eventos(sons: &[f32], fundo: &[f32], voz: &[f32]) -> Vec<Evento> {
     }
     let piso = percentil(&f, 30.0).max(-75.0);
     let voz_topo = percentil(&v, 95.0);
-    let lim = (piso + 9.0).max(voz_topo - 38.0).max(-58.0);
+    // a camada de sons já vem sem o ventilador: um bipe fraco nela é audível mesmo abaixo do ruído total
+    let quieto = percentil(&e, 60.0);
+    let lim = (quieto + 10.0).max(piso - 3.0).max(voz_topo - 38.0).max(-58.0);
     let mut r: Vec<Evento> = vec![];
     let mut i = 0;
     while i < e.len() {
@@ -148,7 +150,7 @@ pub fn eventos(sons: &[f32], fundo: &[f32], voz: &[f32]) -> Vec<Evento> {
         r.push(Evento { ini: a as f64 / 48000.0, fim: b as f64 / 48000.0, forca: max - piso, tonal: tonalidade(&sons[a..b]) > 0.5 });
     }
     r.sort_by(|a, b| b.forca.total_cmp(&a.forca));
-    r.truncate(200);
+    r.truncate(80);
     r.sort_by(|a, b| a.ini.total_cmp(&b.ini));
     r
 }

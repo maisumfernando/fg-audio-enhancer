@@ -70,7 +70,7 @@ if not suj:
 bruto = T / "bruto.wav"
 partes = [acha("pt_2__ventilador10"), acha("pt_2__ar12"), acha("pt_2__transito0")]
 ff(*sum((["-i", p] for p in partes), []), "-f", "lavfi", "-i", "sine=1900:d=0.5", "-filter_complex",
-   "[0:a]aresample=48000,apad=pad_dur=1.6[a];[1:a]aresample=48000,apad=pad_dur=0.8[b];[2:a]aresample=48000[c];[a][b][c]concat=n=3:v=0:a=1[f];[3:a]aresample=48000,volume=0.25,adelay=12000[p];[f][p]amix=2:normalize=0:duration=first[m]", "-map", "[m]", "-ac", "1", bruto)
+   "[0:a]aresample=48000,apad=pad_dur=1.6[a];[1:a]aresample=48000,apad=pad_dur=0.8[b];[2:a]aresample=48000[c];[a][b][c]concat=n=3:v=0:a=1[f];[3:a]aresample=48000,volume=0.4,adelay=12000[p];[f][p]amix=2:normalize=0:duration=first[m]", "-map", "[m]", "-ac", "1", bruto)
 video = T / "aula de teste.mp4"
 ff("-loop", "1", "-framerate", "30", "-i", Path(__file__).with_name("cena.jpg"), "-i", bruto, "-shortest", "-vf", "zoompan=z='1+0.00025*on':d=1:s=1280x720:fps=30:x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2'", "-c:v", "libx264", "-preset", "veryfast", "-g", "60", "-sc_threshold", "0", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", video)
 ff("-i", video, "-c", "copy", T / "mesmo em mkv.mkv")
