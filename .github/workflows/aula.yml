@@ -1,0 +1,27 @@
+name: Narração de teste
+on:
+  push: { branches: [bancada], paths: [".github/workflows/aula.yml", "bancada/voz/aula.py"] }
+permissions: { contents: write, actions: read }
+jobs:
+  faz:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/download-artifact@v4
+        with: { name: dados, path: dados, run-id: 51074549890, github-token: "${{ github.token }}" }
+      - shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          pip install -q numpy scipy soundfile huggingface_hub imageio-ffmpeg
+          gh release download componentes-1 -R $GITHUB_REPOSITORY -p motor-voz-win-x64.zip && python -m zipfile -e motor-voz-win-x64.zip voz
+          python - <<'P'
+          from huggingface_hub import hf_hub_download
+          for f in ("backbone-ptq","zac-keep2","spk-encoder","steer"): hf_hub_download("Zyphra/ZONOS3-Mini", f"gguf/{f}.gguf", revision="8843977b1f3340c2bd8d7082692809ad5189e33c", local_dir="mod")
+          P
+          export ZONOS3_FFMPEG="$(python -c 'import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())')" PYTHONUTF8=1
+          python -u bancada/voz/aula.py voz/zonos3-server.exe mod/gguf voz/alinhamento dados
+          "$ZONOS3_FFMPEG" -v error -i aula.wav -c:a libopus -b:a 128k aula.opus
+          mkdir s && cp aula.opus aula.json s/ && cd s && git init -q -b aula && git add -A && git -c user.name=Claude -c user.email=noreply@anthropic.com commit -qm "Narração de teste" && git push -q -f "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" aula
