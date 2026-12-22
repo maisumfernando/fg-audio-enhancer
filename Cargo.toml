@@ -1,0 +1,12 @@
+[workspace]
+resolver = "2"
+members = ["motor"]
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+strip = true
+
+[profile.dev]
+opt-level = 2

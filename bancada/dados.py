@@ -14,11 +14,11 @@ rng = np.random.default_rng(7)
 UA = {"User-Agent": "fg-audio-enhancer-bench/1.0"}
 
 
-def baixar(url, dest, tentativas=4):
+def baixar(url, dest, tentativas=2):
     if os.path.exists(dest) and os.path.getsize(dest) > 0:
         return dest
     for i in range(tentativas):
-        r = subprocess.run(["curl", "-sSfL", "--retry", "3", "-m", "900", "-A", UA["User-Agent"], "-o", dest, url])
+        r = subprocess.run(["curl", "-sSfL", "--connect-timeout", "20", "-m", "300", "--speed-limit", "60000", "--speed-time", "20", "-A", UA["User-Agent"], "-o", dest, url])
         if r.returncode == 0:
             return dest
     raise RuntimeError("falhou: " + url)
@@ -49,18 +49,15 @@ def rms_voz(x):
 
 def vozes():
     v = {}
-    z = baixar("https://datashare.ed.ac.uk/bitstream/handle/10283/2791/clean_testset_wav.zip", f"{RAW}/vb.zip")
-    with zipfile.ZipFile(z) as zf:
-        nomes = sorted(n for n in zf.namelist() if n.endswith(".wav"))
-        for spk, tag in (("p232", "en_homem"), ("p257", "en_mulher")):
-            partes, tot = [], 0
-            for n in [n for n in nomes if spk in n][20:]:
-                x, sr = sf.read(io.BytesIO(zf.read(n)), dtype="float32")
-                partes += [x, np.zeros(SR // 3, np.float32)]
-                tot += len(x)
-                if tot > 10 * SR:
-                    break
-            v[tag] = np.concatenate(partes)[: 11 * SR]
+    # EARS: fala anecoica em 48 kHz (CC BY-NC, usada aqui só para medir)
+    for spk, tag in (("p002", "en_1"), ("p003", "en_2")):
+        z = baixar(f"https://github.com/facebookresearch/ears_dataset/releases/download/dataset/{spk}.zip", f"{RAW}/{spk}.zip")
+        with zipfile.ZipFile(z) as zf:
+            n = [n for n in zf.namelist() if "freeform_speech_01" in n][0]
+            x, sr = sf.read(io.BytesIO(zf.read(n)), dtype="float32")
+        x = x if x.ndim == 1 else x.mean(1)
+        v[tag] = x[4 * SR: 15 * SR]
+        print(tag, n, len(x) / sr, "s", flush=True)
     try:
         itens = []
         for lang in ("Portuguese", "por", "portuguese"):
@@ -68,7 +65,7 @@ def vozes():
                                         "sort[]": "downloads desc", "rows": 12, "output": "json"})
             d = json.load(urllib.request.urlopen(urllib.request.Request("https://archive.org/advancedsearch.php?" + q, headers=UA), timeout=60))
             itens += [i["identifier"] for i in d["response"]["docs"]]
-        print("LibriVox em português:", itens)
+        print("LibriVox em português:", itens, flush=True)
         k = 0
         for ident in dict.fromkeys(itens):
             m = json.load(urllib.request.urlopen(urllib.request.Request(f"https://archive.org/metadata/{ident}", headers=UA), timeout=60))
@@ -110,7 +107,7 @@ def ruidos(n):
                 x, _ = sf.read(io.BytesIO(zf.read(nome)), dtype="float32")
             r[tag] = x[40 * SR: 40 * SR + n]
         except Exception as e:
-            print("sem", env, e)
+            print("sem", env, e, flush=True)
     if not os.path.isdir(f"{RAW}/snsd"):
         subprocess.run(["git", "clone", "-q", "--depth", "1", "https://github.com/microsoft/MS-SNSD", f"{RAW}/snsd"], check=True)
     ac = sorted(glob.glob(f"{RAW}/snsd/noise_*/AirConditioner*.wav"))

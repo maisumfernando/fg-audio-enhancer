@@ -10,6 +10,7 @@ permissions: { contents: read }
 jobs:
   dados:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     outputs: { modelos: "${{ steps.l.outputs.m }}" }
     steps:
       - uses: actions/checkout@v4
@@ -18,7 +19,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: sudo apt-get install -y -qq ffmpeg && pip install -q numpy scipy soundfile pyroomacoustics
-      - run: python bancada/dados.py dados && rm -rf dados/_bruto && du -sh dados
+      - run: python -u bancada/dados.py dados && rm -rf dados/_bruto && du -sh dados
       - uses: actions/upload-artifact@v4
         with: { name: dados, path: dados, retention-days: 14 }
   modelo:
