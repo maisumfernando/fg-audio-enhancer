@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
-members = ["motor"]
+members = ["motor", "app"]
+default-members = ["motor"]
 
 [profile.release]
 opt-level = 3

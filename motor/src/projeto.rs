@@ -3,6 +3,7 @@ use crate::cadeia::*;
 use crate::camadas::{self, Evento};
 use crate::cortes::{self, Item, Regras};
 use crate::dsp::*;
+use crate::dublagem::{self, Dublagem};
 use crate::fala::Palavra;
 use crate::fusao;
 use crate::midia::{self, Formato, Gravador, Info, SR};
@@ -401,8 +402,13 @@ impl Projeto {
     }
 
     /// Mistura final dos `trechos` (em segundos), com silêncio em `mudos` e emendas sem estalo.
-    pub fn rende(&self, trechos: &[(f64, f64)], mudos: &[(f64, f64)], voz: Option<&[f32]>, cancela: &AtomicBool, mut prog: impl FnMut(f32), mut saida: impl FnMut(&[f32]) -> Result<()>) -> Result<()> {
+    pub fn rende(&self, trechos: &[(f64, f64)], mudos: &[(f64, f64)], cancela: &AtomicBool, prog: impl FnMut(f32), saida: impl FnMut(&[f32]) -> Result<()>) -> Result<()> {
         let (_, aj, ganho, zonas) = self.receita();
+        self.mistura(self, false, &aj, ganho, &zonas, trechos, mudos, cancela, prog, saida)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn mistura(&self, f: &dyn Fonte, voz_na_saida: bool, aj: &Ajustes, ganho: f32, zonas: &[Zona], trechos: &[(f64, f64)], mudos: &[(f64, f64)], cancela: &AtomicBool, mut prog: impl FnMut(f32), mut saida: impl FnMut(&[f32]) -> Result<()>) -> Result<()> {
         let nc = self.nc;
         let mut lim = Limitador::novo(nc, aj.teto);
         let mut pular = lim.atraso() * nc;
@@ -411,13 +417,17 @@ impl Projeto {
         let rampa = 384usize; // 8 ms
         let bloco = SR as usize / 2;
         let mut buf = vec![0f32; bloco * nc];
-        let _ = voz;
+        let mut fora = 0isize; // posição no arquivo final
         for &(a, b) in trechos {
-            let (i0, i1) = ((a * SR as f64).round() as usize, ((b * SR as f64).round() as usize).max((a * SR as f64).round() as usize));
-            let mut m = Mesa::nova(&aj, ganho);
+            let i0 = (a * SR as f64).round() as usize;
+            let i1 = ((b * SR as f64).round() as usize).max(i0);
+            let mut m = Mesa::nova(aj, ganho);
+            if voz_na_saida {
+                m.desl = fora - i0 as isize;
+            }
             let aq = i0.saturating_sub(SR as usize / 2);
             let mut lixo = vec![0f32; (i0 - aq) * nc];
-            m.processa(self, &zonas, aq, &mut lixo);
+            m.processa(f, zonas, aq, &mut lixo);
             let mut i = i0;
             while i < i1 {
                 if cancela.load(Relaxed) {
@@ -425,21 +435,24 @@ impl Projeto {
                 }
                 let k = bloco.min(i1 - i);
                 let o = &mut buf[..k * nc];
-                m.processa(self, &zonas, i, o);
-                for q in 0..k {
-                    let p = i + q;
-                    let mut g = 1f32;
-                    if trechos.len() > 1 || a > 0.0 {
-                        g = g.min((p - i0) as f32 / rampa as f32);
+                m.processa(f, zonas, i, o);
+                // na dublagem a voz atravessa o corte, então a emenda não pode abaixar o volume
+                if !voz_na_saida {
+                    for q in 0..k {
+                        let p = i + q;
+                        let mut g = 1f32;
+                        if trechos.len() > 1 || a > 0.0 {
+                            g = g.min((p - i0) as f32 / rampa as f32);
+                        }
+                        if trechos.len() > 1 || i1 < self.n {
+                            g = g.min((i1 - p) as f32 / rampa as f32);
+                        }
+                        if g < 1.0 {
+                            o[q * nc..(q + 1) * nc].iter_mut().for_each(|v| *v *= g);
+                        }
                     }
-                    if trechos.len() > 1 || i1 < self.n {
-                        g = g.min((i1 - p) as f32 / rampa as f32);
-                    }
-                    for v in &mut o[q * nc..(q + 1) * nc] {
-                        *v *= g.min(1.0);
-                    }
+                    silencia(o, nc, i, mudos, rampa);
                 }
-                silencia(o, nc, i, mudos, rampa);
                 lim.processa(o);
                 let s = pular.min(o.len());
                 pular -= s;
@@ -448,6 +461,7 @@ impl Projeto {
                 feito += k as f64 / SR as f64;
                 prog((feito / tot) as f32);
             }
+            fora += (i1 - i0) as isize;
         }
         let mut cauda = vec![0f32; lim.atraso() * nc];
         lim.processa(&mut cauda);
@@ -499,7 +513,7 @@ impl Projeto {
         match &op.tipo {
             Tipo::Audio { formato, kbps, taxa } => {
                 let mut g = Gravador::audio(&op.destino, self.nc as u32, *formato, *kbps, *taxa, self.info.video.is_none().then_some(self.info.caminho.as_path()))?;
-                self.rende(&fica, &[], None, cancela, &mut prog, |x| g.escreve(x))?;
+                self.rende(&fica, &[], cancela, &mut prog, |x| g.escreve(x))?;
                 g.termina()?;
             }
             Tipo::Video { kbps, exato, manter_original } => {
@@ -508,14 +522,14 @@ impl Projeto {
                 }
                 if inteiro {
                     let mut g = Gravador::video(&self.info.caminho, &op.destino, self.nc as u32, *kbps, *manter_original)?;
-                    self.rende(&fica, &[], None, cancela, &mut prog, |x| g.escreve(x))?;
+                    self.rende(&fica, &[], cancela, &mut prog, |x| g.escreve(x))?;
                     g.termina()?;
                 } else {
                     let (v, iv) = self.video_cortado(&fica, *exato, cancela, |x| prog(x * 0.5))?;
                     let mudos = fora_de(&iv, &fica);
                     let r = (|| {
                         let mut g = Gravador::video(&v, &op.destino, self.nc as u32, *kbps, false)?;
-                        self.rende(&iv, &mudos, None, cancela, |x| prog(0.5 + x * 0.5), |x| g.escreve(x))?;
+                        self.rende(&iv, &mudos, cancela, |x| prog(0.5 + x * 0.5), |x| g.escreve(x))?;
                         g.termina()
                     })();
                     let _ = std::fs::remove_file(&v);
@@ -550,6 +564,111 @@ impl Projeto {
         }
         r?;
         Ok((s, p.intervalos(&t)))
+    }
+}
+
+/// Uma dublagem ligada ao corte com que foi feita: o tempo das falas só vale para essa versão do vídeo.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct DubProjeto {
+    pub dub: Dublagem,
+    pub iv: Vec<(f64, f64)>,
+    pub fica: Vec<(f64, f64)>,
+    pub exato: bool,
+}
+
+struct Dublado<'a> {
+    p: &'a Projeto,
+    voz: &'a [f32],
+    reta: Curva,
+}
+impl Fonte for Dublado<'_> {
+    fn len(&self) -> usize { self.p.n }
+    fn canais(&self) -> usize { self.p.nc }
+    fn original(&self, c: usize) -> &[f32] { self.p.orig[c].ver() }
+    fn voz(&self) -> &[f32] { self.voz }
+    fn estudio(&self) -> &[f32] { self.voz }
+    fn sons(&self, c: usize) -> &[f32] { self.p.sons[c].ver() }
+    fn ruido(&self, c: usize) -> &[f32] { self.p.rui[c].ver() }
+    fn musica(&self, c: usize) -> &[f32] { self.p.mus[c].ver() }
+    fn nivel(&self) -> &Curva { &self.reta }
+    fn respiros(&self) -> &Curva { &self.reta }
+}
+
+impl Projeto {
+    pub fn pasta_dub(&self, cod: &str) -> PathBuf {
+        self.dir.join(format!("dub-{cod}"))
+    }
+    pub fn dublagem(&self, cod: &str) -> Option<DubProjeto> {
+        serde_json::from_slice(&std::fs::read(self.pasta_dub(cod).join("dub.json")).ok()?).ok()
+    }
+    pub fn salva_dublagem(&self, d: &DubProjeto) -> Result<()> {
+        let p = self.pasta_dub(&d.dub.idioma);
+        std::fs::create_dir_all(&p)?;
+        let t = p.join("dub.tmp");
+        std::fs::write(&t, serde_json::to_vec(d)?)?;
+        std::fs::rename(t, p.join("dub.json"))?;
+        Ok(())
+    }
+    pub fn dublagens(&self) -> Vec<DubProjeto> {
+        dublagem::IDIOMAS.iter().filter_map(|i| self.dublagem(i.cod)).collect()
+    }
+    /// Prepara as linhas na linha do tempo do vídeo final. O resultado vale para todos os idiomas da fila.
+    pub fn base_dublagem(&self, com_cortes: bool, exato: bool) -> Result<DubProjeto> {
+        let c = if com_cortes { self.cortes() } else { vec![] };
+        let fica = cortes::restante(&c, 0.0, self.duracao());
+        let inteiro = fica.len() == 1 && fica[0].0 < 1e-3 && (fica[0].1 - self.duracao()).abs() < 1e-3;
+        let iv = if self.info.video.is_some() && !inteiro {
+            let mut tmp = vec![];
+            let t = self.trilha(&mut tmp)?;
+            let iv = Plano::novo(&t, &fica, exato && matches!(self.info.video.as_ref().map(|v| v.codec.as_str()), Some("h264" | "hevc"))).intervalos(&t);
+            tmp.iter().for_each(|p| { let _ = std::fs::remove_file(p); });
+            iv
+        } else {
+            fica.clone()
+        };
+        let pal: Vec<Palavra> = {
+            let e = self.ed.read();
+            // só as palavras que ficaram no vídeo
+            e.palavras.iter().filter(|p| { let m = (p.ini + p.fim) / 2.0; fica.iter().any(|f| m >= f.0 && m <= f.1) }).cloned().collect()
+        };
+        Ok(DubProjeto { dub: dublagem::linhas(&pal, &iv), iv, fica, exato })
+    }
+
+    /// Exporta uma dublagem: só o áudio, ou o vídeo com ela.
+    pub fn exporta_dublado(&self, d: &DubProjeto, tipo: &Tipo, destino: &Path, imagem: Option<&Path>, cancela: &AtomicBool, mut prog: impl FnMut(f32)) -> Result<()> {
+        if let Some(p) = destino.parent() {
+            std::fs::create_dir_all(p).with_context(|| format!("pasta: {}", p.display()))?;
+        }
+        let nivel = percentil(&envelope_db(self.camada("estudio"), 4800), 90.0);
+        let voz = dublagem::faixa(&d.dub, &self.pasta_dub(&d.dub.idioma), nivel)?;
+        let f = Dublado { p: self, voz: &voz, reta: Curva::default() };
+        let (_, aj, _, zonas) = self.receita();
+        // zonas de "original" trariam a voz em português de volta; na dublagem viram "sons"
+        let zonas: Vec<Zona> = zonas.into_iter().map(|z| if z.modo == ModoZona::Original { Zona { modo: ModoZona::Sons, ..z } } else { z }).collect();
+        let mut e = ebur128::EbuR128::new(self.nc as u32, SR, ebur128::Mode::I).map_err(|e| anyhow::anyhow!("{e:?}"))?;
+        self.mistura(&f, true, &aj, 0.0, &zonas, &d.iv, &[], cancela, |x| prog(x * 0.4), |x| { let _ = e.add_frames_f32(x); Ok(()) })?;
+        let ganho = ganho_para(aj.alvo, e.loudness_global().unwrap_or(-70.0));
+        let mut p2 = |x: f32| prog(0.4 + x * 0.6);
+        match tipo {
+            Tipo::Audio { formato, kbps, taxa } => {
+                let mut g = Gravador::audio(destino, self.nc as u32, *formato, *kbps, *taxa, None)?;
+                self.mistura(&f, true, &aj, ganho, &zonas, &d.iv, &[], cancela, &mut p2, |x| g.escreve(x))?;
+                g.termina()
+            }
+            Tipo::Video { kbps, .. } => {
+                let mut g = Gravador::video(imagem.unwrap_or(&self.info.caminho), destino, self.nc as u32, *kbps, false)?;
+                self.mistura(&f, true, &aj, ganho, &zonas, &d.iv, &[], cancela, &mut p2, |x| g.escreve(x))?;
+                g.termina()
+            }
+        }
+    }
+    /// A imagem que combina com a dublagem (cortada, se for o caso). `None` = usa o arquivo original.
+    pub fn imagem_da_dublagem(&self, d: &DubProjeto, cancela: &AtomicBool) -> Result<Option<PathBuf>> {
+        if self.info.video.is_none() {
+            bail!("sem_video");
+        }
+        let inteiro = d.fica.len() == 1 && d.fica[0].0 < 1e-3 && (d.fica[0].1 - self.duracao()).abs() < 1e-3;
+        if inteiro { Ok(None) } else { Ok(Some(self.video_cortado(&d.fica, d.exato, cancela, |_| {})?.0)) }
     }
 }
 

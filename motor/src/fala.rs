@@ -331,6 +331,30 @@ pub fn vtt(f: &[Frase]) -> String {
     }
     s
 }
+/// Idioma provável pelo texto (palavras mais comuns e alfabeto).
+pub fn adivinha_idioma(v: &[Palavra]) -> String {
+    let t: Vec<String> = v.iter().take(1500).map(|p| p.txt.to_lowercase().chars().filter(|c| c.is_alphabetic()).collect()).collect();
+    let todo: String = t.concat();
+    let conta = |f: &dyn Fn(char) -> bool| todo.chars().filter(|c| f(*c)).count() * 3 > todo.chars().count();
+    for (l, f) in [("ja", (|c| ('\u{3040}'..='\u{30ff}').contains(&c)) as fn(char) -> bool), ("ko", |c| ('\u{ac00}'..='\u{d7af}').contains(&c)), ("zh", |c| ('\u{4e00}'..='\u{9fff}').contains(&c)), ("hi", |c| ('\u{0900}'..='\u{097f}').contains(&c)), ("ar", |c| ('\u{0600}'..='\u{06ff}').contains(&c)), ("ru", |c| ('\u{0400}'..='\u{04ff}').contains(&c)), ("el", |c| ('\u{0370}'..='\u{03ff}').contains(&c)), ("th", |c| ('\u{0e00}'..='\u{0e7f}').contains(&c))] {
+        if conta(&f) {
+            return l.into();
+        }
+    }
+    let l: [(&str, &[&str]); 9] = [
+        ("pt", &["não", "você", "uma", "com", "para", "os", "do", "da", "em", "isso", "é", "então", "ele", "mais", "um", "ao", "são", "muito"]),
+        ("es", &["el", "los", "una", "con", "para", "es", "y", "pero", "muy", "del", "las", "esto", "está", "más", "por", "lo", "hay"]),
+        ("en", &["the", "and", "is", "to", "of", "you", "that", "it", "this", "in", "for", "with", "are", "have"]),
+        ("fr", &["le", "les", "des", "est", "et", "vous", "une", "dans", "que", "pour", "pas", "ce", "sur", "avec"]),
+        ("de", &["der", "die", "das", "und", "ist", "nicht", "ein", "sie", "mit", "auf", "ich", "wir", "für", "auch"]),
+        ("it", &["il", "che", "di", "non", "una", "per", "sono", "con", "questo", "gli", "della", "è", "anche", "più"]),
+        ("nl", &["de", "het", "een", "en", "van", "niet", "dat", "ik", "je", "op", "met", "voor", "zijn"]),
+        ("pl", &["i", "w", "nie", "na", "to", "się", "z", "że", "jest", "do", "jak", "ale"]),
+        ("sv", &["och", "att", "det", "är", "en", "som", "på", "inte", "med", "för", "jag"]),
+    ];
+    l.iter().map(|(c, p)| (t.iter().filter(|w| p.contains(&w.as_str())).count(), *c)).max_by_key(|x| x.0).filter(|x| x.0 > 0).map(|x| x.1).unwrap_or("pt").into()
+}
+
 /// Texto corrido, com parágrafo nas pausas maiores.
 pub fn texto(v: &[Palavra]) -> String {
     let mut s = String::new();

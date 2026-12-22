@@ -289,6 +289,8 @@ pub struct Mesa {
     s_mudo: Seg,
     s_final: Seg,
     pub ganho_final: f32,
+    /// a voz pode vir de outra linha do tempo (dublagem): posição dela = posição do original + `desl`
+    pub desl: isize,
 }
 
 impl Mesa {
@@ -321,6 +323,7 @@ impl Mesa {
             s_final: Seg::novo(lin(ganho_final), 60.0),
             aj: aj.clone(),
             ganho_final,
+            desl: 0,
         }
     }
 
@@ -328,6 +331,7 @@ impl Mesa {
     pub fn ajusta(&mut self, aj: &Ajustes, ganho_final: f32) {
         let mut n = Self::nova(aj, ganho_final);
         n.pa = self.pa;
+        n.desl = self.desl;
         if n.eq.len() == self.eq.len() {
             for (a, b) in n.eq.iter_mut().zip(&self.eq) {
                 a.herda(b);
@@ -372,7 +376,9 @@ impl Mesa {
                 }
                 let fr = k as f32 / b as f32;
                 let e = self.s_est.passo(self.aj.estudio);
-                let mut v = voz[i] + (est[i] - voz[i]) * e;
+                let iv = (i as isize + self.desl) as usize;
+                let (a, b) = (voz.get(iv).copied().unwrap_or(0.0), est.get(iv).copied().unwrap_or(0.0));
+                let mut v = a + (b - a) * e;
                 v *= (nivel + (nivel1 - nivel) * fr) * (resp + (resp1 - resp) * fr);
                 v = self.pa[0].passo(v);
                 v = self.pa[1].passo(v);

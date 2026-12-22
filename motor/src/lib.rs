@@ -13,3 +13,4 @@ pub mod projeto;
 pub mod rede;
 pub mod separa;
 pub mod servidor;
+pub mod whisper;

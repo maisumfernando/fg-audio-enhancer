@@ -55,6 +55,13 @@ pub static IDIOMAS: &[Idioma] = &[
     id!("te-IN", "te", "తెలుగు", "spoken Telugu", 12.0, "tel", false),
     id!("pt-BR", "pt_br", "Português (Brasil)", "Brazilian Portuguese, addressing the viewer as 'você'", 15.5, "por", true),
 ];
+impl Idioma {
+    /// proteção do modelo contra pular ou inventar palavras; precisa das cabeças de alinhamento do idioma
+    fn laci(&self) -> bool {
+        LACI.read().contains(self.voz)
+    }
+}
+static LACI: parking_lot::RwLock<std::collections::BTreeSet<&'static str>> = parking_lot::RwLock::new(std::collections::BTreeSet::new());
 pub fn idioma(c: &str) -> Option<&'static Idioma> {
     IDIOMAS.iter().find(|i| i.cod == c)
 }
@@ -304,6 +311,7 @@ pub fn sobe_voz(v: &Voz, dir: &Path, cancela: &AtomicBool) -> Result<Servidor> {
             for i in IDIOMAS {
                 let f = v.cabecas.join(format!("{}.json", i.voz));
                 if f.exists() {
+                    LACI.write().insert(i.voz);
                     c.arg("--laci-heads").arg(format!("{}={}", i.voz, f.display()));
                 }
             }
@@ -369,22 +377,13 @@ fn b64(b: &[u8]) -> String {
 
 /// Registra o timbre no servidor uma vez e devolve o código dele.
 pub fn registra_voz(s: &Servidor, amostra: &[u8]) -> Result<Value> {
-    // o próprio clipe segue em cada pedido se o servidor não guardar vozes
-    let b = b64(amostra);
-    for corpo in [json!({"speaker_audio_base64": b, "name": "voz"}), json!({"speaker_audio_base64": b})] {
-        if let Ok(r) = s.pede("/v2/speakers", &corpo, 300) {
-            if let Ok(j) = serde_json::from_slice::<Value>(&r) {
-                if let Some(id) = j["id"].as_str().or(j["speaker"]["id"].as_str()).or(j["speaker_embedding_id"].as_str()) {
-                    return Ok(json!({"speaker_embedding_id": id}));
-                }
-            }
-        }
-    }
-    Ok(json!({ "speaker_audio_base64": b }))
+    let r = s.pede("/v2/speakers", &json!({"speaker_audio_base64": b64(amostra), "speaker_audio_name": "voz.wav", "label": "voz"}), 300)?;
+    let j: Value = serde_json::from_slice(&r)?;
+    Ok(json!({ "speaker_embedding_id": j["id"].as_str().context("voz_nao_registrada")? }))
 }
 
 fn sintetiza(s: &Servidor, voz: &Value, id: &Idioma, txt: &str, ritmo: Option<f32>, semente: u32) -> Result<Vec<f32>> {
-    let mut c = json!({"text": txt, "language": id.voz, "stream": false, "seed": semente, "speaker_mode": "embedding"});
+    let mut c = json!({"text": txt, "language": id.voz, "stream": false, "seed": semente, "speaker_mode": "embedding", "laci": id.laci()});
     for (k, v) in voz.as_object().unwrap() {
         c[k] = v.clone();
     }

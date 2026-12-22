@@ -48,7 +48,7 @@ impl Servidor {
         format!("http://127.0.0.1:{}{c}", self.porta)
     }
     pub fn pede(&self, caminho: &str, corpo: &Value, limite: u64) -> Result<Vec<u8>> {
-        let mut r = self.ag.post(self.url(caminho)).config().timeout_global(Some(Duration::from_secs(limite))).build().header("Content-Type", "application/json").send(serde_json::to_vec(corpo)?).context("motor_parou")?;
+        let mut r = self.ag.post(self.url(caminho)).config().timeout_global(Some(Duration::from_secs(limite))).build().header("Content-Type", "application/json").header("X-TTS-Session-ID", "fg-estudio").send(serde_json::to_vec(corpo)?).context("motor_parou")?;
         let st = r.status().as_u16();
         let b = r.body_mut().with_config().limit(1 << 30).read_to_vec().context("motor_parou")?;
         if st != 200 {

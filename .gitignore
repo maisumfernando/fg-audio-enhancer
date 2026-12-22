@@ -5,3 +5,4 @@ node_modules/
 target/
 __pycache__/
 *.log
+app/gen/
