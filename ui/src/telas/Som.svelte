@@ -3,12 +3,12 @@
   import { t, numero, tempo } from '../i18n.svelte.js';
   import Fader from '../pecas/Fader.svelte';
   import Icone from '../pecas/Icone.svelte';
-  const PADRAO = { voz: 0, sons: 0, ruido: 0, musica: 0, estudio: 1, graves: 0, medios: 0, presenca: 0, brilho: 0, sibilos: 0.35, compressao: 0.35, nivelar: 0.5, respiros: 0.3, alvo: -14, teto: -1 };
+  const PADRAO = { voz: 0, sons: 0, ruido: 0, musica: 0, estudio: -1, graves: 0, medios: 0, presenca: 0, brilho: 0, sibilos: 0.25, compressao: 0.25, nivelar: 0.45, respiros: 0.3, alvo: -14, teto: -1 };
   const ESTILOS = {
     auto: PADRAO,
-    natural: { ...PADRAO, estudio: 0.35, sibilos: 0.2, compressao: 0.15, nivelar: 0.3, respiros: 0.1, ruido: 0.06 },
+    natural: { ...PADRAO, estudio: 0, sibilos: 0.15, compressao: 0.1, nivelar: 0.3, respiros: 0.1, ruido: 0.06 },
     tutorial: { ...PADRAO, sons: 0.9 },
-    locucao: { ...PADRAO, graves: 2, presenca: 1.5, compressao: 0.6, nivelar: 0.7, respiros: 0.6 },
+    locucao: { ...PADRAO, estudio: 1, graves: 2, presenca: 1.5, compressao: 0.6, nivelar: 0.7, respiros: 0.6 },
   };
   const a = $derived(E.p.edicao.ajustes);
   const igual = (e) => Object.keys(PADRAO).every((k) => (a[k] == null || e[k] == null ? a[k] === e[k] : Math.abs(a[k] - e[k]) < 0.005));
@@ -37,7 +37,11 @@
   </div>
   <p class="pequeno fraco dica">{t(estilo ? 'estilo_dica.' + estilo : 'estilo_seu')}</p>
 
-  <Fader rotulo={t('voz_estudio')} bind:v={a.estudio} padrao={1} mostra={pc} muda={ajusta} pontas={[t('so_limpa'), t('estudio')]} dica={t('voz_estudio_dica')} />
+  <div class="voz"><span>{t('voz_estudio')}</span>
+    <div class="estilos tres" role="group" aria-label={t('voz_estudio')}>
+      {#each [[-1, 'voz_auto'], [0, 'so_limpa'], [1, 'estudio']] as [v, k]}<button aria-pressed={a.estudio === v} title={t(k + '_dica')} onclick={() => { a.estudio = v; ajusta(); }}>{t(k)}</button>{/each}
+    </div></div>
+  <p class="pequeno fraco dica2">{a.estudio < 0 ? t('voz_auto_agora', { v: t(E.p.diag.regenerado > 0.5 ? 'estudio' : 'so_limpa').toLowerCase() }) : t(a.estudio ? 'estudio_dica' : 'so_limpa_dica')}</p>
   <Fader rotulo={t('volume_voz')} bind:v={a.voz} min={-12} max={12} passo={0.5} mostra={db} muda={ajusta} />
 
   <h3>{t('o_que_volta')}</h3>
@@ -66,9 +70,9 @@
     <Fader rotulo={t('medios')} bind:v={a.medios} min={-9} max={9} passo={0.5} mostra={db} muda={ajusta} />
     <Fader rotulo={t('presenca')} bind:v={a.presenca} min={-9} max={9} passo={0.5} mostra={db} muda={ajusta} />
     <Fader rotulo={t('brilho')} bind:v={a.brilho} min={-9} max={9} passo={0.5} mostra={db} muda={ajusta} />
-    <Fader rotulo={t('sibilos')} bind:v={a.sibilos} padrao={0.35} mostra={pc} muda={ajusta} dica={t('sibilos_dica')} />
-    <Fader rotulo={t('compressao')} bind:v={a.compressao} padrao={0.35} mostra={pc} muda={ajusta} dica={t('compressao_dica')} />
-    <Fader rotulo={t('nivelar')} bind:v={a.nivelar} padrao={0.5} mostra={pc} muda={ajusta} dica={t('nivelar_dica')} />
+    <Fader rotulo={t('sibilos')} bind:v={a.sibilos} padrao={0.25} mostra={pc} muda={ajusta} dica={t('sibilos_dica')} />
+    <Fader rotulo={t('compressao')} bind:v={a.compressao} padrao={0.25} mostra={pc} muda={ajusta} dica={t('compressao_dica')} />
+    <Fader rotulo={t('nivelar')} bind:v={a.nivelar} padrao={0.45} mostra={pc} muda={ajusta} dica={t('nivelar_dica')} />
     <Fader rotulo={t('respiros_baixar')} bind:v={a.respiros} padrao={0.3} mostra={pc} muda={ajusta} />
   {/if}
 
@@ -94,6 +98,9 @@
   .estilos button:hover { color: var(--texto); }
   .estilos button[aria-pressed='true'] { background: var(--voz); color: var(--sobre-voz); }
   .dica { margin: 8px 0 10px; min-height: 2.8em; }
+  .tres { grid-template-columns: repeat(3, 1fr); }
+  .voz { display: grid; gap: 6px; }
+  .dica2 { margin: 7px 0 8px; }
   .cab { display: flex; justify-content: space-between; align-items: baseline; margin-top: 10px; gap: 8px; }
   .liga { color: var(--sons); font-weight: 600; font-size: 13px; text-align: end; }
   .liga:hover { text-decoration: underline; }

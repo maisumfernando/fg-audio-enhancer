@@ -28,7 +28,7 @@ pal.forEach((p, i) => {
 });
 itens.sort((a, b) => a.ini - b.ini);
 const cortes = () => { const v = itens2().filter((i) => i.ativo).map((i) => [i.ini, i.fim]).sort((a, b) => a[0] - b[0]); const r = []; for (const c of v) { const u = r.at(-1); if (u && c[0] <= u[1] + 0.02) u[1] = Math.max(u[1], c[1]); else r.push([...c]); } return r; };
-const ajustes = { voz: 0, sons: 0, ruido: 0, musica: 0, estudio: 1, graves: 0, medios: 0, presenca: 0, brilho: 0, sibilos: 0.35, compressao: 0.35, nivelar: 0.5, respiros: 0.3, alvo: -14, teto: -1 };
+const ajustes = { voz: 0, sons: 0, ruido: 0, musica: 0, estudio: -1, graves: 0, medios: 0, presenca: 0, brilho: 0, sibilos: 0.25, compressao: 0.25, nivelar: 0.45, respiros: 0.3, alvo: -14, teto: -1 };
 const regras = { silencios: true, min_silencio: 0.55, folga_depois: 0.14, folga_antes: 0.1, respiros: true, hesitacoes: true, muletas: true, repeticoes: true, recomecos: true, sensibilidade: 32, extras: [], idioma: 'pt' };
 const comTexto = P.get('texto') !== '0';
 const bip = pal.find((p) => p.txt === 'bipe').ini;

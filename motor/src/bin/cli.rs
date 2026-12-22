@@ -89,7 +89,33 @@ fn main() -> Result<()> {
             };
             p.exporta(&projeto::Exportacao { destino: s.into(), tipo, trecho: None, cortes: false }, &AtomicBool::new(false), |_| {})?;
         }
-        _ => eprintln!("comandos: corta"),
+        // acaba <entrada> <saída.wav> <ajustes em json>: só os acabamentos, para medir quanto mudam o timbre
+        Some("acaba") => {
+            let x = le(Path::new(&a[1]))?;
+            let aj: cadeia::Ajustes = serde_json::from_str(&a[3])?;
+            struct S { x: Vec<f32>, z: Vec<f32>, n: cadeia::Curva, r: cadeia::Curva }
+            impl cadeia::Fonte for S {
+                fn len(&self) -> usize { self.x.len() }
+                fn canais(&self) -> usize { 1 }
+                fn original(&self, _: usize) -> &[f32] { &self.x }
+                fn voz(&self) -> &[f32] { &self.x }
+                fn estudio(&self) -> &[f32] { &self.x }
+                fn sons(&self, _: usize) -> &[f32] { &self.z }
+                fn ruido(&self, _: usize) -> &[f32] { &self.z }
+                fn musica(&self, _: usize) -> &[f32] { &self.z }
+                fn nivel(&self) -> &cadeia::Curva { &self.n }
+                fn respiros(&self) -> &cadeia::Curva { &self.r }
+            }
+            let f = S { z: vec![0.0; x.len()], n: cadeia::curva_nivel(&x), r: cadeia::curva_respiros(&x), x };
+            let g = cadeia::ganho_para(aj.alvo, cadeia::mede_lufs(&f, &aj, &[]));
+            let mut o = vec![0f32; f.x.len()];
+            cadeia::Mesa::nova(&aj, g).processa(&f, &[], 0, &mut o);
+            cadeia::Limitador::novo(1, aj.teto).processa(&mut o);
+            let mut w = midia::Gravador::audio(Path::new(&a[2]), 1, midia::Formato::Wav32f, 0, 48000, None)?;
+            w.escreve(&o)?;
+            w.termina()?;
+        }
+        _ => eprintln!("comandos: corta transcreve lote trata acaba"),
     }
     Ok(())
 }

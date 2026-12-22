@@ -17,7 +17,7 @@ pub struct Ajustes {
     pub ruido: f32,
     /// quanto da música de fundo volta, 0 a 1
     pub musica: f32,
-    /// quanto do tratamento de estúdio entra na voz, 0 a 1
+    /// 1 = voz de estúdio, 0 = voz só limpa, negativo = o programa escolhe pela gravação
     pub estudio: f32,
     pub graves: f32,
     pub medios: f32,
@@ -42,14 +42,14 @@ impl Default for Ajustes {
             sons: 0.0,
             ruido: 0.0,
             musica: 0.0,
-            estudio: 1.0,
+            estudio: -1.0,
             graves: 0.0,
             medios: 0.0,
             presenca: 0.0,
             brilho: 0.0,
-            sibilos: 0.35,
-            compressao: 0.35,
-            nivelar: 0.5,
+            sibilos: 0.25,
+            compressao: 0.25,
+            nivelar: 0.45,
             respiros: 0.3,
             alvo: Some(-14.0),
             teto: -1.0,
@@ -314,7 +314,7 @@ impl Mesa {
             comp: Compressor::novo(aj.compressao.clamp(0.0, 1.0)),
             sib: Sibilos::novo(aj.sibilos.clamp(0.0, 1.0)),
             s_voz: Seg::novo(lin(aj.voz), 15.0),
-            s_est: Seg::novo(aj.estudio, 30.0),
+            s_est: Seg::novo(aj.estudio.clamp(0.0, 1.0), 30.0),
             s_sons: Seg::novo(aj.sons, 25.0),
             s_rui: Seg::novo(aj.ruido, 25.0),
             s_mus: Seg::novo(aj.musica, 25.0),
@@ -375,7 +375,7 @@ impl Mesa {
                     continue;
                 }
                 let fr = k as f32 / b as f32;
-                let e = self.s_est.passo(self.aj.estudio);
+                let e = self.s_est.passo(self.aj.estudio.clamp(0.0, 1.0));
                 let iv = (i as isize + self.desl) as usize;
                 let (a, b) = (voz.get(iv).copied().unwrap_or(0.0), est.get(iv).copied().unwrap_or(0.0));
                 let mut v = a + (b - a) * e;

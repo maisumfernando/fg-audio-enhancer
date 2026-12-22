@@ -356,9 +356,13 @@ impl Projeto {
         self.versao.fetch_add(1, AcqRel);
         self.mudou.store(true, Release);
     }
+    /// "Automático" vira a escolha feita para esta gravação. As duas vozes não se misturam: a soma delas soaria metálica.
+    fn resolve(&self, a: &Ajustes) -> Ajustes {
+        Ajustes { estudio: if a.estudio < 0.0 { self.diag.regenerado.round() } else { a.estudio.round() }, ..a.clone() }
+    }
     pub fn receita(&self) -> (u64, Ajustes, f32, Vec<Zona>) {
         let e = self.ed.read();
-        (self.versao.load(Acquire), e.ajustes.clone(), f32::from_bits(self.ganho.load(Relaxed)), e.zonas.clone())
+        (self.versao.load(Acquire), self.resolve(&e.ajustes), f32::from_bits(self.ganho.load(Relaxed)), e.zonas.clone())
     }
     pub fn cortes(&self) -> Vec<(f64, f64)> { self.cortes.read().clone() }
     pub fn recalcula_cortes(&self) {
@@ -367,7 +371,7 @@ impl Projeto {
         *self.cortes.write() = cortes::calcula(&e.itens, &e.palavras, &e.regras, self.duracao(), &prot);
     }
     pub fn mede(&self) -> f64 {
-        let (aj, z) = { let e = self.ed.read(); (e.ajustes.clone(), e.zonas.clone()) };
+        let (aj, z) = { let e = self.ed.read(); (self.resolve(&e.ajustes), e.zonas.clone()) };
         let l = mede_lufs(self, &aj, &z);
         *self.lufs.lock() = l;
         self.ganho.store(ganho_para(aj.alvo, l).to_bits(), Relaxed);

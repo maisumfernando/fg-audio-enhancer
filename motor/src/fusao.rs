@@ -187,8 +187,9 @@ fn diagnostica(nat: &[f32], ger: &[f32], x: &[f32], est: &[f32]) -> Diagnostico 
         eco_db,
         reducao_db: (nivel(&ex) - nivel(&es)).clamp(0.0, 90.0),
         alcance,
-        // sala audível ou barulho perto da voz pedem a regenerada; gravação já boa fica com a voz real
-        regenerado: if eco_db > -34.0 || ruido_db < 9.0 { 1.0 } else { 0.0 },
+        // sala audível ou barulho perto da voz pedem a regenerada; gravação já boa fica com a voz real.
+        // limites tirados da bancada: acima de 26 dB a voz real só perde para a regenerada em naturalidade quando há sala
+        regenerado: if eco_db > -34.0 || ruido_db < 26.0 { 1.0 } else { 0.0 },
         ..Default::default()
     }
 }
