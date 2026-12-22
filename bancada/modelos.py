@@ -91,13 +91,16 @@ M = {
     "voicefixer": lambda: f_audiosronnx("voicefixer"),
     "restore": f_restore,
     "melrof": f_melrof,
-    "vibr": lambda: f_cli("vibr clean /tmp/cli_e/a.wav -o /tmp/cli_s/a.wav --preset none --no-loudnorm --json"),
+    "vibr": lambda: f_cli("timeout 600 vibr clean /tmp/cli_e/a.wav -o /tmp/cli_s/a.wav --preset none --no-loudnorm --json"),
     "resemble": lambda: __import__("resemble").carrega(),
 }
 
 ch = nome.split("+")
 fs = [M[c]() for c in ch]
 itens = json.load(open(f"{dados}/itens.json"))
+# os pesados rodam só em parte dos clipes; a comparação com eles usa esses mesmos clipes
+if any(c in ("vibr", "melrof", "resemble") for c in ch):
+    itens = [i for i in itens if i["nome"].split("__")[0] in ("en_1", "pt_1") and i["nome"].split("__")[1] in ("limpo", "ventilador10", "transito0", "sala_ventilador", "salona_ar_moto", "moto5")]
 tempo = dur = 0
 for it in itens:
     x, _ = sf.read(f"{dados}/sujo/{it['nome']}.wav", dtype="float32")

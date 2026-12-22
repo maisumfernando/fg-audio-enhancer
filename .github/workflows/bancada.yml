@@ -6,7 +6,8 @@ on:
   push:
     branches: [bancada]
     paths: ["bancada/**", ".github/workflows/bancada.yml"]
-permissions: { contents: read }
+permissions: { contents: read, actions: read }
+concurrency: { group: bancada, cancel-in-progress: true }
 jobs:
   dados:
     runs-on: ubuntu-latest
@@ -19,7 +20,16 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: sudo apt-get install -y -qq ffmpeg && pip install -q numpy scipy soundfile pyroomacoustics
-      - run: python -u bancada/dados.py dados && rm -rf dados/_bruto && du -sh dados
+      - id: c
+        uses: actions/cache@v4
+        with: { path: dados, key: "dados-${{ hashFiles('bancada/dados.py') }}" }
+      - id: a
+        if: steps.c.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with: { name: dados, path: dados, run-id: 51066759315, github-token: "${{ github.token }}" }
+      - if: steps.c.outputs.cache-hit != 'true' && steps.a.outcome != 'success'
+        run: python -u bancada/dados.py dados && rm -rf dados/_bruto && du -sh dados
       - uses: actions/upload-artifact@v4
         with: { name: dados, path: dados, retention-days: 14 }
   modelo:
@@ -38,7 +48,8 @@ jobs:
       - name: Dependências
         run: |
           sudo apt-get install -y -qq ffmpeg
-          pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+          case "${{ matrix.m }}" in *resemble*) V="==2.6.0";; *) V="";; esac
+          pip install -q "torch$V" "torchaudio$V" --index-url https://download.pytorch.org/whl/cpu
           pip install -q numpy scipy soundfile onnxruntime huggingface_hub git+https://github.com/TigreGotico/audiosronnx
           case "${{ matrix.m }}" in
             *dfn3*) curl -sSfL -o /tmp/deep-filter https://github.com/Rikorose/DeepFilterNet/releases/download/v0.5.6/deep-filter-0.5.6-x86_64-unknown-linux-musl && chmod +x /tmp/deep-filter;;

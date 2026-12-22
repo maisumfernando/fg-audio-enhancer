@@ -36,6 +36,7 @@ def uma(arg):
     m, nome = arg
     from pesq import pesq
     from pystoi import stoi
+    if not os.path.exists(f"{saidas}/{m}/{nome}.wav"): return dict(modelo=m, clipe=nome, erro=1)
     lim, _ = sf.read(f"{dados}/limpo/{nome}.wav", dtype="float32"); y, _ = sf.read(f"{saidas}/{m}/{nome}.wav", dtype="float32")
     if not np.isfinite(y).all() or np.abs(y).max() < 1e-5: return dict(modelo=m, clipe=nome, erro=1)
     y, atraso = alinha(lim, y)
@@ -102,7 +103,7 @@ def main():
         try: d["voz_igual"] = float(enc.embed_utterance(preprocess_wav(r16(x), 16000)) @ emb[v])
         except Exception: d["voz_igual"] = np.nan
         d["wer"] = wer(txt[v], fala(x))
-    df = pd.DataFrame(L); df["cond"] = df.clipe.str.split("__").str[1]; df.to_csv(f"{destino}/notas.csv", index=False)
+    df = pd.DataFrame([d for d in L if "erro" not in d]); df["cond"] = df.clipe.str.split("__").str[1]; df.to_csv(f"{destino}/notas.csv", index=False)
     cols = [c for c in ["pesq", "estoi", "sisdr", "lsd", "sig", "bak", "ovrl", "dmos", "voz_igual", "tom_err", "wer", "grave_db", "agudo_db", "pausa_db"] if c in df]
     t = df.groupby("modelo")[cols].mean().round(2)
     for m in t.index:
@@ -110,6 +111,8 @@ def main():
         except Exception: pass
     pd.set_option("display.width", 250, "display.max_columns", 50, "display.max_rows", 500)
     print("\n== média geral\n", t.to_string())
+    ok = df.dropna(subset=["pesq"]); n = ok.groupby("clipe").modelo.nunique(); com = n[n == ok.modelo.nunique()].index
+    print("\n== só nos clipes comuns a todos:", len(com), "\n", ok[ok.clipe.isin(com)].groupby("modelo")[cols].mean().round(2).to_string())
     for c in ("pesq", "ovrl", "dmos", "wer", "voz_igual"): print(f"\n== {c} por condição\n", df.pivot_table(index="modelo", columns="cond", values=c).round(2).to_string())
     open(f"{destino}/resumo.md", "w").write(t.to_markdown())
 
