@@ -315,6 +315,6 @@ finally:
     p.terminate(); time.sleep(3)
     viv = subprocess.run(["tasklist"], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
     ok("nada fica rodando depois de fechar", not re.search(r"zonos3-server|llama-server|whisper-cli", viv))
-    json.dump(R, open(telas / "resultado.json", "w"), ensure_ascii=False, indent=1)
+    json.dump(R, open(telas / "resultado.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 print("\nFALHAS:", falhas or "nenhuma")
 sys.exit(1 if falhas else 0)

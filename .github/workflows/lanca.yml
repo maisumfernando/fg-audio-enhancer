@@ -1,0 +1,23 @@
+# Publica a versão: pega o instalador que passou no teste da janela e cria a página de versão com o SHA-256.
+name: Lançar versão
+on:
+  push: { branches: [main], paths: ["versoes/**"] }
+permissions: { contents: write, actions: read }
+concurrency: { group: lanca, cancel-in-progress: false }
+jobs:
+  publica:
+    runs-on: ubuntu-latest
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - run: |
+          v=$(ls versoes/*.md | sort -V | tail -1 | xargs basename -s .md); echo "versão $v"
+          # o arquivo .teste guarda o número da rodada em que esse instalador foi montado e testado
+          id=$(tr -dc 0-9 < "versoes/$v.teste"); sha=$(gh run view "$id" --json headSha --jq .headSha)
+          [ "$(gh run view "$id" --json jobs --jq '.jobs[] | select(.name == "compila") | .conclusion')" = success ]
+          echo "instalador da rodada $id, em $sha"; git diff --quiet "$sha" HEAD -- app motor ui modelos Cargo.toml Cargo.lock || { echo "::error::o código mudou depois do teste"; exit 1; }
+          gh run download "$id" -n instalador -D i; cd i; ls -la; f=$(ls *.exe); h=$(sha256sum "$f" | cut -d' ' -f1)
+          { cat "../versoes/$v.md"; printf '\n## Conferir o arquivo\n\nSHA-256 de `%s`:\n\n```\n%s\n```\n\nNo Windows, abra o PowerShell na pasta do arquivo e digite `Get-FileHash .\\%s`. O resultado tem de ser igual a esse.\n' "$f" "$h" "$f"; } > ../notas.md
+          echo "$h  $f" > SHA256.txt
+          gh release create "v$v" "$f" SHA256.txt --target "$sha" --title "FG Estúdio de Áudio $v" --notes-file ../notas.md --latest
