@@ -1,0 +1,127 @@
+{
+ "abre": [
+  true,
+  ""
+ ],
+ "trata": [
+  true,
+  "39s para 47s de vídeo; "
+ ],
+ "acha o bipe": [
+  true,
+  ""
+ ],
+ "prévia do vídeo": [
+  true,
+  "[1280, 4, None]"
+ ],
+ "transcreve": [
+  true,
+  "25s "
+ ],
+ "idioma detectado": [
+  true,
+  "pt"
+ ],
+ "sugere cortes": [
+  true,
+  "11"
+ ],
+ "transcreve tudo o que foi dito": [
+  true,
+  "96% das palavras"
+ ],
+ "acha o recomeço": [
+  true,
+  "[('recomeco', 'Primeiro, aperte o botão de energia e espere.')]"
+ ],
+ "som mantido não é cortado": [
+  true,
+  "[[0, 0.52], [1.35, 1.73], [7.2, 12.12], [17.72, 18.01], [18.85, 19.08], [20.53, 20.89], [26.05, 26.79], [31.0, 32.25], [34.1, 34.52], [38.93, 39.57], [40.2, 40.77], [46.12, 47.13]]"
+ ],
+ "corta pelo texto": [
+  true,
+  ""
+ ],
+ "exporta pelo botão": [
+  true,
+  "['D:\\\\a\\\\fg-audio-enhancer\\\\fg-audio-enhancer\\\\trab\\\\saida\\\\aula de teste tratado.mp4']"
+ ],
+ "cópia idêntica com cortes": [
+  true,
+  "1208 de 1414 quadros; {'dur': 40.266667, 'v': 'h264', 'dv': 40.266667, 'a': [('aac', '149865', 'und')]}"
+ ],
+ "áudio mp3": [
+  true,
+  "({'dur': 47.133333, 'v': None, 'dv': None, 'a': [('mp3', '320000', None)]}, (-14.0, -1.0))"
+ ],
+ "áudio wav": [
+  true,
+  "({'dur': 47.133333, 'v': None, 'dv': None, 'a': [('pcm_s24le', '1152000', None)]}, (-14.0, -1.0))"
+ ],
+ "áudio flac": [
+  true,
+  "({'dur': 47.133333, 'v': None, 'dv': None, 'a': [('flac', None, None)]}, (-14.0, -1.0))"
+ ],
+ "áudio m4a": [
+  true,
+  "({'dur': 47.133, 'v': None, 'dv': None, 'a': [('aac', '161108', 'und')]}, (-14.0, -0.9))"
+ ],
+ "áudio ogg": [
+  true,
+  "({'dur': 47.133333, 'v': None, 'dv': None, 'a': [('vorbis', '160000', None)]}, (-13.9, -0.8))"
+ ],
+ "áudio opus": [
+  true,
+  "({'dur': 47.139833, 'v': None, 'dv': None, 'a': [('opus', None, None)]}, (-14.0, -0.9))"
+ ],
+ "vídeo inteiro idêntico": [
+  true,
+  "{'dur': 47.133333, 'v': 'h264', 'dv': 47.133333, 'a': [('aac', '161108', 'und'), ('aac', '190565', 'und')]}"
+ ],
+ "volume no alvo e sem estourar": [
+  true,
+  "(-14.0, -0.9)"
+ ],
+ "trecho em cópia": [
+  true,
+  "{'dur': 10.966667, 'v': 'h264', 'dv': 10.966667, 'a': [('aac', '141325', 'und')]}"
+ ],
+ "trecho exato": [
+  true,
+  "{'dur': 9.666667, 'v': 'h264', 'dv': 9.666667, 'a': [('aac', '159940', 'und')]}"
+ ],
+ "mkv cortado": [
+  true,
+  "{'dur': 8.022, 'v': 'h264', 'dv': 0.0, 'a': [('aac', None, None)]}"
+ ],
+ "busca modelos": [
+  true,
+  "6"
+ ],
+ "dubla": [
+  true,
+  "372s  ['D:\\\\a\\\\fg-audio-enhancer\\\\fg-audio-enhancer\\\\trab\\\\saida\\\\aula de teste - en-US.mp3', 'D:\\\\a\\\\fg-audio-enhancer\\\\fg-audio-enhancer\\\\trab\\\\saida\\\\aula de teste - en-US.mp4', 'D:\\\\a\\\\fg-audio-enhancer\\\\fg-audio-enhancer\\\\trab\\\\saida\\\\aula de teste - es-419.mp3', 'D:\\\\a\\\\fg-audio-enhancer\\\\fg-audio-enhancer\\\\trab\\\\saida\\\\aula de teste - es-419.mp4', 'D:\\\\a\\\\fg-audio-enhancer\\\\fg-audio-enhancer\\\\trab\\\\saida\\\\aula de teste - hi-IN.mp3', 'D:\\\\a\\\\fg-audio-enhancer\\\\fg-audio-enhancer\\\\trab\\\\saida\\\\aula de teste - hi-IN.mp4']"
+ ],
+ "tempo en-US": [
+  true,
+  ""
+ ],
+ "tempo es-419": [
+  true,
+  ""
+ ],
+ "tempo hi-IN": [
+  true,
+  ""
+ ],
+ "dublagem en-US é entendida": [
+  true,
+  "98% em 8s  | Look, the printer arrived, and today it's going to work non stop right from your phone. First, press the power button and wait for the green light to stop blinking. Did you hear that beep? It's letting you know the printer is ready to join your home network. Now open the app on your phone and select your network. Enter the password carefully because uppercase and lowercase letters make a difference. Don From now on any device in the house prints without any cables."
+ ],
+ "dublagem es-419 é entendida": [
+  true,
+  "95% em 382s  | Miren, la impresora llegó y hoy la vamos a usar sin parar directamente desde el celular. Primero, presione el botón de encendido y espera que la luz verde deje de parpadear. Escucharon ese petido. Indica que la impresora está lista para conectarse a la red de su casa. Ahora abra la aplicación en el celular y seleccione su red. Introduzca la contraseña con calma, porque las letras mayúsculas y minúsculas son importantes. Listo. A partir de ahora, cualquier dispositivo de la casa imprime sin necesidad de cable."
+ ],
+ "dublagem hi-IN é entendida": [
+  true
