@@ -289,6 +289,13 @@ pub fn sugere(voz: &[f32], pal: &[Palavra], r: &Regras) -> Vec<Item> {
     v
 }
 
+/// A frase volta logo depois, quase igual? Só nesse caso a sugestão da IA já vem ligada.
+pub fn repetida(frase: &str, depois: &str) -> bool {
+    let p = |s: &str| s.split_whitespace().map(norma).filter(|w| !w.is_empty()).collect::<Vec<_>>();
+    let (a, b) = (p(frase), p(depois));
+    a.len() >= 3 && lcs(&a, &b[..b.len().min(a.len() * 2 + 4)]) * 2 >= a.len()
+}
+
 fn lcs(a: &[String], b: &[String]) -> usize {
     let mut d = vec![0usize; b.len() + 1];
     for x in a {
@@ -435,6 +442,12 @@ mod testes {
         assert!(acha("A câmera é boa e está no lugar").is_empty());
         assert_eq!(acha("A câmera |0.3 é |0.4 boa"), vec![(Motivo::Muleta, "é".into(), true)]);
         assert_eq!(acha("Tem cor viva. |0.3 Então, |0.2 vamos ligar"), vec![(Motivo::Muleta, "Então,".into(), false)]);
+    }
+    #[test]
+    fn sugestao_da_ia_so_liga_se_repete() {
+        assert!(repetida("Primeiro aperte o botão de energia e espere", "Primeiro, aperte o botão de energia e espere a luz verde parar de piscar."));
+        assert!(!repetida("Olha só,", "a impressora chegou, e hoje ela vai funcionar sem fio"));
+        assert!(!repetida("A tela ficou muito boa.", "O som também melhorou bastante com o ajuste novo."));
     }
     #[test]
     fn fala_nao_transcrita_nunca_sai() {

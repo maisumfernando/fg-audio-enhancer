@@ -43,7 +43,7 @@ O tratamento foi escolhido numa comparação com 54 gravações: vozes em portug
 | DeepFilterNet 3 | 2,14 | 3,71 | 0,86 |
 | MossFormer2 | 2,31 | 3,76 | 0,85 |
 | UniPASE | 2,40 | 4,41 | 0,95 |
-| **FG Voz 1, usado aqui** | **2,44** | **4,43** | **0,93** |
+| **FG Voz 1, usado aqui** | **2,48** | **4,40** | **0,93** |
 
 São notas calculadas por programas, e não opinião de ouvintes. Serviços pagos, como o Adobe Podcast, não entraram na comparação.
 

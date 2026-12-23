@@ -345,7 +345,8 @@ fn faz(ap: &Arc<App>, h: &AppHandle, t: &Tarefa, cancela: &AtomicBool, av: &mut 
                         continue;
                     }
                     n += 1;
-                    e.itens.push(cortes::Item { id: n, ini: f.ini, fim: f.fim, motivo: cortes::Motivo::Recomeco, txt: f.txt.clone(), ativo: true, pal: Some((a, b)) });
+                    let depois = fr[k + 1..].iter().take(3).map(|f| f.txt.as_str()).collect::<Vec<_>>().join(" ");
+                    e.itens.push(cortes::Item { id: n, ini: f.ini, fim: f.fim, motivo: cortes::Motivo::Recomeco, txt: f.txt.clone(), ativo: cortes::repetida(&f.txt, &depois), pal: Some((a, b)) });
                 }
                 e.itens.sort_by(|a, b| a.ini.total_cmp(&b.ini));
             });

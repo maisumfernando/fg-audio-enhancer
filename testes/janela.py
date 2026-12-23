@@ -285,6 +285,8 @@ try:
                 f = SAI / f"aula de teste - {l}.mp3"
                 if not f.exists(): continue
                 n = ult(); inv("adiciona", {"caminhos": [str(f)]}); s, v = fim("trata", 900, n); i = v and v[-1]["t"]["arq"]
+                # o espanhol é conferido pelo Whisper: o modelo rápido costuma escrevê-lo com grafia de português
+                cfg = inv("inicio")["config"]; cfg["transcricao"] = "transcricao-whisper" if curto == "es" else "transcricao-parakeet"; inv("config", {"nova": cfg})
                 n = ult(); inv("tarefa", {"t": {"tarefa": "transcreve", "arq": i, "idioma": curto}}); t0 = time.time(); s, v = fim("transcreve", 2400, n)
                 tx = " ".join(w["txt"] for w in inv("abre", {"id": i})["edicao"]["palavras"]); k = lembra(textos.get(l, ""), tx)
                 ok(f"dublagem {l} é entendida", v and v[0]["estado"] == "pronto" and k > (.5 if l == "hi-IN" else .75), f"{k:.0%} em {time.time()-t0:.0f}s {v and v[0]['erro']} | {tx}")
